@@ -96,9 +96,39 @@ function chain(jobId: string, authorization: string) {
     }).catch(() => undefined);
 }
 
-async function step(jobId: string): Promise<{ done: boolean; step: string }> {
+const DAILY_JOB_CAP = Number(Deno.env.get('DAILY_JOB_CAP') || 20);
+const MAX_REQUEST_CHARS = 3000;
+
+class GuardError extends Error {
+    status: number;
+    code: string;
+    constructor(status: number, code: string, message: string) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+}
+
+async function step(jobId: string, ownerId: string): Promise<{ done: boolean; step: string }> {
     const { data: job, error } = await db.from('jobs').select('*').eq('id', jobId).single();
-    if (error || !job) throw new Error('job not found');
+    if (error || !job) throw new GuardError(404, 'job_not_found', 'job not found');
+    /* الدالة شغالة بمفتاح الخدمة، فلازم نتأكد بنفسنا إن الشغل بتاع صاحب التوكن. */
+    if (job.owner_id !== ownerId) throw new GuardError(403, 'not_your_job', 'job belongs to another account');
+    if (String(job.request || '').length > MAX_REQUEST_CHARS) {
+        throw new GuardError(413, 'request_too_long', `request longer than ${MAX_REQUEST_CHARS} characters`);
+    }
+    if (job.status === 'queued') {
+        /* سقف يومي لحماية الحصة المجانية: بنعد الشغل اللي اتعمل في آخر ٢٤ ساعة. */
+        const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+        const { count } = await db
+            .from('jobs')
+            .select('id', { count: 'exact', head: true })
+            .eq('owner_id', ownerId)
+            .gte('created_at', since);
+        if ((count ?? 0) > DAILY_JOB_CAP) {
+            throw new GuardError(429, 'daily_cap', `daily limit of ${DAILY_JOB_CAP} jobs reached; try again tomorrow`);
+        }
+    }
 
     if (job.status === 'failed' || job.status === 'ready_for_approval' || job.status === 'approved') {
         return { done: true, step: 'settled' };
@@ -294,10 +324,15 @@ Deno.serve(async (request: Request) => {
     if (!jobId) return json({ error: 'jobId_required' }, 400);
 
     try {
-        const result = await step(jobId);
+        const result = await step(jobId, userData.user.id);
         if (!result.done) chain(jobId, authorization);
         return json({ jobId, ...result });
     } catch (problem) {
+        if (problem instanceof GuardError) {
+            /* رفض الحماية: مانكتبش فشل على شغل مش بتاع المتصل. */
+            if (problem.code === 'daily_cap' || problem.code === 'request_too_long') await failJob(jobId, problem);
+            return json({ jobId, error: problem.code, message: problem.message }, problem.status);
+        }
         await failJob(jobId, problem);
         return json({ jobId, error: 'failed', message: String((problem as Error)?.message || problem).slice(0, 500) }, 500);
     }
