@@ -120,7 +120,11 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
     if (!response.ok) throw await failure(response);
     if (response.status === 204) return undefined as unknown as T;
-    return (await response.json()) as T;
+    /* PostgREST بيرجع 201 بجسم فاضي مع return=minimal — من غير السطر ده
+       الـjson() بيرمي غلط بعد ما الصف يكون اتكتب فعلًا. */
+    const text = await response.text();
+    if (!text) return undefined as unknown as T;
+    return JSON.parse(text) as T;
 }
 
 export type Student = {
