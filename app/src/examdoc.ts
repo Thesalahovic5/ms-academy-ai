@@ -37,12 +37,15 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gpass { border:1px solid #e2b3bc; background:#fff7f8; border-radius:8px; padding:9px 11px; margin:8px 0; }
 .gpass p { margin:0 0 7px; }
 .gvoc { width:100%; border-collapse:collapse; margin:6px 0; }
-.gvoc th { background:#fff7f8; border:1px solid #e2b3bc; padding:4px 8px; text-align:left; }
+.gvoc th { background:#fff7f8; border:1px solid #e2b3bc; padding:4px 8px; text-align:start; }
+.gvoc td { text-align:start; }
 .gvoc td { border:1px solid #e2b3bc; padding:4px 8px; vertical-align:top; }
 .gdoc h3 { color:#b3122f; margin:12px 0 4px; font-size:16px; }
 .gdoc h4 { margin:10px 0 3px; font-size:15px; }
-.gdoc p { margin:5px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; }
-.gq, .gpass, .gvoc tr, .gdoc p, .gdoc li { break-inside: avoid; page-break-inside: avoid; }
+.gdoc p { margin:5px 0; }
+.grule { border:0; border-top:1px solid #e2b3bc; margin:10px 0; }
+.gpre { background:#fafafa; border:1px solid #e2e2e2; border-radius:6px; padding:6px 9px; font-size:13px; white-space:pre-wrap; margin:6px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; }
+.gq, .gpass, .gvoc tr, .gdoc p, .gdoc li, .gdoc .gpre, .gdoc table { break-inside: avoid; page-break-inside: avoid; }
 .gh, .gdoc h3, .gdoc h4 { break-after: avoid; page-break-after: avoid; }
 .pagebreak { break-before: page; page-break-before: always; }
 `;
@@ -86,44 +89,165 @@ export function examHtml(exam: ExamData, teacher: boolean): string {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAPER_CSS}</style></head><body>${head(title)}<div class="ginfo"><span>Name: ..............................</span><span>Class: ...........</span><span>Time: 1 hour 15 min</span><span>Total: ${exam.total} marks</span></div>${exam.grade ? `<div class="gnote">${esc(exam.grade)}</div>` : ''}${body}${vocab}</body></html>`;
 }
 
-/* ملفات الشرح والمذكرات (نص ماركداون من الموظف) بنفس الستايل. */
+/* ملفات الشرح والمذكرات (نص ماركداون من الموظف) بنفس ستايل الورقة.
+   بيشيل مقدمة الموظف اللي بيكلم بيها المالك، وبيحوّل الجداول والخطوط والأسهم والخط المايل. */
+
+const ARROW: Record<string, string> = {
+    rightarrow: '→', to: '→', longrightarrow: '⟶', leftarrow: '←', gets: '←',
+    Rightarrow: '⇒', Longrightarrow: '⟹', Leftarrow: '⇐', leftrightarrow: '↔', Leftrightarrow: '⇔',
+    uparrow: '↑', downarrow: '↓',
+};
+
+/* كلام الموظف للمالك: مبيطلعش على الورقة، الورقة فيها الدرس بس. */
+const PREAMBLE = /(سيادة المالك|يا مالك|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف)/;
+
 export function docHtml(title: string, markdown: string): string {
     const lines = String(markdown || '').replace(/\r/g, '').split('\n');
-    const inline = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<i>$1</i>');
-    const out: string[] = [];
+
+    const arrows = (t: string) => {
+        let out = t;
+        Object.keys(ARROW).forEach((name) => {
+            out = out.split('\\' + name).join(ARROW[name]);
+        });
+        return out.replace(/\$([^$]*)\$/g, (_m, inner: string) => inner);
+    };
+    const inline = (t: string) =>
+        arrows(esc(t))
+            .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+            .replace(/__(.+?)__/g, '<b>$1</b>')
+            .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
+            .replace(/`([^`]+)`/g, '<i>$1</i>');
+
+    /* اتجاه السطر من لغته: عربي أكتر من إنجليزي يبقى RTL، والعكس LTR. */
+    const dirOf = (text: string) => {
+        const ar = (text.match(/[\u0600-\u06FF]/g) || []).length;
+        const en = (text.match(/[A-Za-z]/g) || []).length;
+        return ar >= en ? 'rtl' : 'ltr';
+    };
+
+    const cells = (row: string) =>
+        row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
+    const isTableRow = (line: string) => /\|/.test(line) && /^\s*\|?[^|]*\|/.test(line);
+    const isTableRule = (line: string) => /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(line) && line.includes('-');
+
+    type Block = { kind: 'h' | 'p' | 'list' | 'table' | 'hr' | 'pre'; text: string };
+    const blocks: Block[] = [];
     let list: 'ul' | 'ol' | null = null;
-    const close = () => {
+    let para: string[] = [];
+    let pre: string[] | null = null;
+    const flushPara = () => {
+        if (para.length) {
+            blocks.push({ kind: 'p', text: para.join(' ') });
+            para = [];
+        }
+    };
+    const closeList = () => {
         if (list) {
-            out.push(`</${list}>`);
+            blocks.push({ kind: 'list', text: `</${list}>` });
             list = null;
         }
     };
-    lines.forEach((raw) => {
-        const line = raw.trim();
-        if (!line) return close();
-        const h = /^(#{1,4})\s+(.*)$/.exec(line);
+
+    for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i].trim();
+        if (pre) {
+            if (/^```/.test(line)) {
+                blocks.push({ kind: 'pre', text: esc(pre.join('\n')) });
+                pre = null;
+            } else pre.push(lines[i]);
+            continue;
+        }
+        if (/^```/.test(line)) {
+            flushPara();
+            closeList();
+            pre = [];
+            continue;
+        }
+        if (!line) {
+            flushPara();
+            closeList();
+            continue;
+        }
+        const h = /^(#{1,6})\s+(.*)$/.exec(line);
         if (h) {
-            close();
-            out.push(h[1].length <= 2 ? `<h3 dir="auto">${inline(h[2])}</h3>` : `<h4 dir="auto">${inline(h[2])}</h4>`);
-            return;
+            flushPara();
+            closeList();
+            blocks.push({ kind: 'h', text: `${h[1].length <= 2 ? 'h3' : 'h4'}|${h[2]}` });
+            continue;
+        }
+        if (/^([-*_])\1{2,}$/.test(line)) {
+            flushPara();
+            closeList();
+            blocks.push({ kind: 'hr', text: '' });
+            continue;
+        }
+        if (isTableRow(line) && i + 1 < lines.length && isTableRule(lines[i + 1])) {
+            flushPara();
+            closeList();
+            const rows: string[][] = [cells(line)];
+            i += 2;
+            while (i < lines.length && isTableRow(lines[i].trim()) && !isTableRule(lines[i].trim())) {
+                rows.push(cells(lines[i].trim()));
+                i += 1;
+            }
+            i -= 1;
+            const head = rows[0];
+            const rest = rows.slice(1);
+            const html =
+                `<table class="gvoc" dir="${dirOf(rows.flat().join(' '))}"><thead><tr>` +
+                head.map((c) => `<th>${inline(c)}</th>`).join('') +
+                '</tr></thead><tbody>' +
+                rest.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('') +
+                '</tbody></table>';
+            blocks.push({ kind: 'table', text: html });
+            continue;
         }
         const bullet = /^[-*•]\s+(.*)$/.exec(line);
         const num = /^\d+[.)]\s+(.*)$/.exec(line);
         if (bullet || num) {
+            flushPara();
             const kind = bullet ? 'ul' : 'ol';
             if (list !== kind) {
-                close();
-                out.push(`<${kind} dir="auto">`);
+                closeList();
+                blocks.push({ kind: 'list', text: `<${kind} dir="${dirOf(line)}">` });
                 list = kind;
             }
-            out.push(`<li dir="auto">${inline((bullet || num)![1])}</li>`);
-            return;
+            blocks.push({ kind: 'list', text: `<li dir="${dirOf(line)}">${inline((bullet || num)![1])}</li>` });
+            continue;
         }
-        close();
-        out.push(`<p dir="auto">${inline(line)}</p>`);
+        para.push(line);
+    }
+    if (pre) blocks.push({ kind: 'pre', text: esc(pre.join('\n')) });
+    flushPara();
+    closeList();
+
+    const first0 = /^#{1,2}\s+(.*)$/m.exec(markdown || '');
+    const name = title || (first0 ? first0[1].replace(/[*_`$]/g, '').trim() : '') || 'Document';
+    /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
+    const kept = blocks.filter((b) => !(b.kind !== 'table' && b.kind !== 'hr' && b.kind !== 'list' && PREAMBLE.test(b.text)));
+    const firstHead = kept.findIndex((b) => b.kind === 'h');
+    const body = firstHead > 0 ? kept.filter((b, idx) => idx >= firstHead || b.kind === 'h' || b.kind === 'table') : kept;
+
+    const plainName = name.replace(/\s+/g, ' ').toLowerCase();
+    const bodyHead = body.findIndex((b) => b.kind === 'h');
+    const shown = body.filter((b, idx) => {
+        if (idx !== bodyHead || b.kind !== 'h') return true;
+        const text = b.text.split('|')[1].replace(/[*_`$]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        return text !== plainName;
     });
-    close();
-    const first = /^#{1,2}\s+(.*)$/m.exec(markdown || '');
-    const name = title || (first ? first[1] : 'Document');
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(name)}<div class="gdoc">${out.join('')}</div></body></html>`;
+
+    const render = shown
+        .map((b) => {
+            if (b.kind === 'h') {
+                const [tag, text] = b.text.split('|');
+                return `<${tag} dir="${dirOf(text)}">${inline(text)}</${tag}>`;
+            }
+            if (b.kind === 'p') return `<p dir="${dirOf(b.text)}">${inline(b.text)}</p>`;
+            if (b.kind === 'hr') return '<hr class="grule" />';
+            if (b.kind === 'pre') return `<pre class="gpre" dir="ltr">${b.text}</pre>`;
+            return b.text;
+        })
+        .join('');
+
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(name)}<div class="gdoc">${render}</div></body></html>`;
 }
