@@ -89,6 +89,7 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/maktaba', key: 'maktaba', icon: 'book' },
         { to: '/tahdir', key: 'tahdir', icon: 'check' },
         { to: '/bank', key: 'bank', icon: 'abc' },
+        { to: '/search', key: 'searchPage', icon: 'search' },
         { to: '/finance', key: 'finance', icon: 'chart' },
         { to: '/schedule', key: 'schedulePage', icon: 'calendar' },
         { to: '/studio', key: 'education', icon: 'book' },
@@ -108,6 +109,7 @@ const EXTRA: Record<string, { ar: string; en: string }> = {
     maktaba: { ar: 'مكتبتي', en: 'My library' },
     tahdir: { ar: 'تحضير وبطاقات', en: 'Preparation' },
     bank: { ar: 'بنك الأسئلة', en: 'Question bank' },
+    searchPage: { ar: 'بحث شامل', en: 'Search' },
     grammar: { ar: 'مختبر القواعد', en: 'Grammar Laboratory' },
     vocab: { ar: 'مركز المفردات', en: 'Vocabulary Center' },
     creative: { ar: 'استوديو التصميم', en: 'Creative Studio' },
@@ -144,6 +146,7 @@ function Icon({ name }: { name: string }) {
         send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
         calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
         globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z',
+        search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16',
     };
     return (
         <svg className="ms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -253,6 +256,9 @@ export function Shell({ children, lang, setLang, pending }: { children: React.Re
                             <Icon name="globe" />
                             <span>{lang === 'ar' ? 'EN' : 'ع'}</span>
                         </button>
+                        <Link to="/search" className="ms-icon-btn" aria-label={t(lang, 'searchPage')}>
+                            <span aria-hidden="true">⌕</span>
+                        </Link>
                         <Link to="/approvals" className="ms-icon-btn" aria-label={t(lang, 'approvals')}>
                             <Icon name="bell" />
                             {pending ? <span className="ms-badge ms-badge-top">{pending}</span> : null}
