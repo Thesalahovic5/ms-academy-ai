@@ -44,8 +44,9 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gdoc h4 { margin:10px 0 3px; font-size:15px; }
 .gdoc p { margin:5px 0; }
 .gdoc .gsub { margin:2px 0 0; padding-inline-start:18px; }
+.gdoc .gsubopts { margin:2px 0 0; padding-inline-start:18px; }
 .grule { border:0; border-top:1px solid #e2b3bc; margin:10px 0; }
-.gpre { background:#fafafa; border:1px solid #e2e2e2; border-radius:6px; padding:6px 9px; font-size:13px; white-space:pre-wrap; margin:6px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; }
+.gpre { background:#fafafa; border:1px solid #e2e2e2; border-radius:6px; padding:6px 9px; font-size:13px; white-space:pre-wrap; margin:6px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; break-inside:avoid; page-break-inside:avoid; }
 .gq, .gpass, .gvoc tr, .gdoc p, .gdoc li, .gdoc .gpre, .gdoc table { break-inside: avoid; page-break-inside: avoid; }
 .gh, .gdoc h3, .gdoc h4 { break-after: avoid; page-break-after: avoid; }
 .pagebreak { break-before: page; page-break-before: always; }
@@ -99,8 +100,11 @@ const ARROW: Record<string, string> = {
     uparrow: '↑', downarrow: '↓',
 };
 
+/* آخر الملف: الموظف بيسأل المالك أسئلة اعتماد. الورقة بتخلص عند أول سؤال منهم. */
+const OWNER_TALK = /(يا فندم|ما يحتاج قرارك|قرارك|هل تفضل|هل تود|هل ترغب|هل تريد|هل تحب|الاعتماد النهائي|العلامة التجارية|Branding|للنشر|قبل الطباعة|هل يتم اعتماد)/;
+
 /* كلام الموظف للمالك: مبيطلعش على الورقة، الورقة فيها الدرس بس. */
-const PREAMBLE = /(سيادة المالك|يا مالك|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف)/;
+const PREAMBLE = /(سيادة المالك|يا مالك|يا فندم|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف|ما يحتاج قرارك|قرارك|الاعتماد النهائي|هل يتم اعتماد|المذكرة القادمة|لإدراجه في|اعتماد هذا الشكل|ملاحظة للمالك|للعلم فقط)/;
 
 export function docHtml(title: string, markdown: string): string {
     const lines = String(markdown || '').replace(/\r/g, '').split('\n');
@@ -249,9 +253,18 @@ export function docHtml(title: string, markdown: string): string {
     const first0 = /^#{1,2}\s+(.*)$/m.exec(markdown || '');
     const name = title || (first0 ? first0[1].replace(/[*_`$]/g, '').trim() : '') || 'Document';
     /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
-    const kept = blocks.filter((b) => !(b.kind !== 'table' && b.kind !== 'hr' && b.kind !== 'list' && PREAMBLE.test(b.text)));
-    const firstHead = kept.findIndex((b) => b.kind === 'h');
-    const body = firstHead > 0 ? kept.filter((b, idx) => idx >= firstHead || b.kind === 'h' || b.kind === 'table') : kept;
+    const kept = blocks
+        .map((b) => {
+            /* بنشيل كلام الموظف للمالك من جوه البنود كمان، مش من الفقرات بس. */
+            if (b.kind !== 'list') return b;
+            return { ...b, items: b.items.filter((it) => !PREAMBLE.test(it.lines[0])) };
+        })
+        .filter((b) => (b.kind === 'list' ? b.items.length > 0 : b.kind === 'table' || b.kind === 'hr' || !PREAMBLE.test(b.text)));
+    /* بنقطع الورقة عند أول سؤال للمالك، سواء كان فقرة أو بند في قائمة. */
+    const talkAt = kept.findIndex((b) => (b.kind === 'list' ? OWNER_TALK.test(b.items[0].lines.join(' ')) : b.kind !== 'table' && b.kind !== 'hr' && OWNER_TALK.test(b.text)));
+    const content = talkAt >= 0 ? kept.slice(0, talkAt) : kept;
+    const firstHead = content.findIndex((b) => b.kind === 'h');
+    const body = firstHead > 0 ? content.filter((b, idx) => idx >= firstHead || b.kind === 'h' || b.kind === 'table') : content;
 
     const plainName = name.replace(/\s+/g, ' ').toLowerCase();
     const bodyHead = body.findIndex((b) => b.kind === 'h');
@@ -260,6 +273,9 @@ export function docHtml(title: string, markdown: string): string {
         const text = b.text.split('|')[1].replace(/[*_`$]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
         return text !== plainName;
     });
+
+    /* خط فاضي في آخر الورقة من غير حاجة بعده مش بيتطبع. */
+    while (shown.length && shown[shown.length - 1].kind === 'hr') shown.pop();
 
     const render = shown
         .map((b) => {
@@ -278,10 +294,16 @@ export function docHtml(title: string, markdown: string): string {
                     .map((it) => {
                         const attr = b.listKind === 'ol' && it.n != null ? ` value="${it.n}"` : '';
                         const main = `<span dir="${dirOf(it.lines[0])}">${inline(it.lines[0])}</span>`;
-                        const sub = it.lines
-                            .slice(1)
-                            .map((t) => `<div class="gsub" dir="${dirOf(t)}">${inline(t)}</div>`)
-                            .join('');
+                        const tail = it.lines.slice(1);
+                        /* اختيارات a) b) c) بتطلع في عمودين زي ورقة الامتحان. */
+                        const allOpts = tail.length >= 2 && tail.every((t) => /^[a-eA-E][).]\s+/.test(t) || /^\([a-eA-E]\)\s*/.test(t));
+                        const sub = allOpts
+                            ? `<div class="gopts gsubopts" dir="ltr">${tail
+                                  .map((t) => `<span>${inline(t.replace(/^\(([a-eA-E])\)\s*/, '$1) '))}</span>`)
+                                  .join('')}</div>`
+                            : tail
+                                  .map((t) => `<div class="gsub" dir="${dirOf(t)}">${inline(t)}</div>`)
+                                  .join('');
                         return `<li${attr}>${main}${sub}</li>`;
                     })
                     .join('');
