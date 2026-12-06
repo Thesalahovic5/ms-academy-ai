@@ -19,6 +19,7 @@ import { Dashboard, Director, EmployeesScreen, Office, Shell, Soon, pendingAppro
 import { ApprovalCenter, EducationStudio } from './screens';
 import { BankScreen } from './bank';
 import { SearchScreen } from './search';
+import { GroupsScreen } from './groups';
 import { FinanceScreen } from './finance';
 import { StudentsScreen } from './students';
 import { MaktabaScreen } from './maktaba';
@@ -794,6 +795,7 @@ export function App() {
                 <Route path="/schedule" element={<ScheduleScreen lang={lang} />} />
                 <Route path="/library" element={<LibraryScreen />} />
                 <Route path="/students" element={<StudentsScreen lang={lang} />} />
+                <Route path="/groups" element={<GroupsScreen lang={lang} />} />
                 <Route path="/maktaba" element={<MaktabaScreen lang={lang} />} />
                 <Route path="/tahdir" element={<TahdirScreen lang={lang} />} />
                 <Route path="/soon/:section" element={<SoonScreen lang={lang} />} />

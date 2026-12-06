@@ -291,3 +291,43 @@ export async function markAttendance(
         body: JSON.stringify({ student_id: studentId, session_date: date, status }),
     });
 }
+
+/* ——— المجموعات/الفصول ——— */
+
+export type GroupRow = {
+    id: string;
+    name: string;
+    grade: string | null;
+    location: string | null;
+    day_of_week: string | null;
+    start_time: string | null;
+    duration_minutes: number | null;
+    created_at: string;
+};
+
+export type GroupInput = {
+    name: string;
+    grade: string;
+    location: string;
+    day_of_week: string;
+    start_time: string;
+    duration_minutes: number;
+};
+
+export async function listGroups(): Promise<GroupRow[]> {
+    return rest<GroupRow[]>('groups?select=*&order=created_at.desc');
+}
+
+export async function addGroup(input: GroupInput): Promise<GroupRow> {
+    const rows = await rest<GroupRow[]>('groups', {
+        method: 'POST',
+        headers: { prefer: 'return=representation' },
+        body: JSON.stringify(input),
+    });
+    if (!rows.length) throw new DbError(500, 'insert_failed', 'المجموعة ماتحفظتش.');
+    return rows[0];
+}
+
+export async function deleteGroup(id: string): Promise<void> {
+    await rest(`groups?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}
