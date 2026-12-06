@@ -44,6 +44,7 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gdoc h4 { margin:10px 0 3px; font-size:15px; }
 .gdoc p { margin:5px 0; }
 .gdoc .gsub { margin:2px 0 0; padding-inline-start:18px; }
+.gdoc .gblank { display:inline-block; width:72px; border-bottom:1px solid #333; height:1em; vertical-align:-2px; margin:0 2px; }
 .gdoc .gsubopts { margin:2px 0 0; padding-inline-start:18px; }
 .grule { border:0; border-top:1px solid #e2b3bc; margin:10px 0; }
 .gpre { background:#fafafa; border:1px solid #e2e2e2; border-radius:6px; padding:6px 9px; font-size:13px; white-space:pre-wrap; margin:6px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; break-inside:avoid; page-break-inside:avoid; }
@@ -103,6 +104,13 @@ const ARROW: Record<string, string> = {
 /* آخر الملف: الموظف بيسأل المالك أسئلة اعتماد. الورقة بتخلص عند أول سؤال منهم. */
 const OWNER_TALK = /(يا فندم|ما يحتاج قرارك|قرارك|هل تفضل|هل تود|هل ترغب|هل تريد|هل تحب|الاعتماد النهائي|العلامة التجارية|Branding|للنشر|قبل الطباعة|هل يتم اعتماد)/;
 
+/* مكان الفراغ بيتحول لعلامة مؤقتة الأول عشان قواعد التقيل والمايل مياكلوهوش. */
+const BLANK = '\u0001';
+
+/* عناوين الموظف الإدارية: مالهاش لازمة على الورقة، لا في النص ولا كعنوان للملف. */
+const ADMIN_HEAD =
+    /^(إدارة|الإدارة|ادارة|الادارة)\s+(التطوير\s+)?(الأكاديمي|الاكاديمي|الأكاديمية|الاكاديمية|التعليمي|التعليمية)|^(Academic (Development|Administration|Department)|Management Office)\b/i;
+
 /* كلام الموظف للمالك: مبيطلعش على الورقة، الورقة فيها الدرس بس. */
 const PREAMBLE = /(سيادة المالك|يا مالك|يا فندم|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف|ما يحتاج قرارك|قرارك|الاعتماد النهائي|هل يتم اعتماد|المذكرة القادمة|لإدراجه في|اعتماد هذا الشكل|ملاحظة للمالك|للعلم فقط)/;
 
@@ -122,10 +130,15 @@ export function docHtml(title: string, markdown: string): string {
     };
     const inline = (t: string) =>
         arrows(esc(t))
+            /* مكان الفراغ: **_** أو خطوط تحت بعض بتطلع خط واحد نضيف، مش تقيل. */
+            .replace(/\*\*\s*_+\s*\*\*_*/g, BLANK)
+            .replace(/_{3,}/g, BLANK)
             .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
             .replace(/__(.+?)__/g, '<b>$1</b>')
             .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
-            .replace(/`([^`]+)`/g, '<i>$1</i>');
+            .replace(/`([^`]+)`/g, '<i>$1</i>')
+            .replace(/_{2,}/g, BLANK)
+            .replace(/\u0001/g, '<span class="gblank"></span>');
 
     /* اتجاه السطر من لغته: عربي أكتر من إنجليزي يبقى RTL، والعكس LTR. */
     const dirOf = (text: string) => {
@@ -254,8 +267,11 @@ export function docHtml(title: string, markdown: string): string {
     flushPara();
     closeList();
 
-    const first0 = /^#{1,2}\s+(.*)$/m.exec(markdown || '');
-    const name = title || (first0 ? first0[1].replace(/[*_`$]/g, '').trim() : '') || 'Document';
+    /* اسم الملف: أول عنوان حقيقي، مش عنوان إداري ومش عنوان فاضي. */
+    const headings = [...String(markdown || '').matchAll(/^#{1,6}\s+(.*)$/gm)]
+        .map((m) => m[1].replace(/[*_`$]/g, '').trim())
+        .filter((t) => t && !ADMIN_HEAD.test(t));
+    const name = title || headings[0] || 'Document';
     /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
     const kept = blocks
         .map((b) => {
@@ -278,10 +294,24 @@ export function docHtml(title: string, markdown: string): string {
         return text !== plainName;
     });
 
-    /* خط فاضي في آخر الورقة من غير حاجة بعده مش بيتطبع. */
-    while (shown.length && shown[shown.length - 1].kind === 'hr') shown.pop();
+    /* عناوين الموظف الإدارية وأي قسم فاضي بيتشالوا: الورقة فيها هيدر المالك وعناوين التدريبات والأسئلة بس. */
+    const emptyHead = (i: number) => {
+        for (let j = i + 1; j < shown.length; j += 1) {
+            if (shown[j].kind === 'hr') continue;
+            return shown[j].kind === 'h';
+        }
+        return true;
+    };
+    const tidy = shown.filter((b, i) => !(b.kind === 'h' && (ADMIN_HEAD.test(b.text.split('|')[1].trim()) || emptyHead(i))));
+    /* خطوط فاضية ورا بعض أو في الأول أو في الآخر مش بتتطبع. */
+    const clean: Block[] = [];
+    tidy.forEach((b) => {
+        if (b.kind === 'hr' && (!clean.length || clean[clean.length - 1].kind === 'hr')) return;
+        clean.push(b);
+    });
+    while (clean.length && clean[clean.length - 1].kind === 'hr') clean.pop();
 
-    const render = shown
+    const render = clean
         .map((b) => {
             if (b.kind === 'h') {
                 const [tag, text] = b.text.split('|');
