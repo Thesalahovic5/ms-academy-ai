@@ -43,6 +43,7 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gdoc h3 { color:#b3122f; margin:12px 0 4px; font-size:16px; }
 .gdoc h4 { margin:10px 0 3px; font-size:15px; }
 .gdoc p { margin:5px 0; }
+.gdoc .gsub { margin:2px 0 0; padding-inline-start:18px; }
 .grule { border:0; border-top:1px solid #e2b3bc; margin:10px 0; }
 .gpre { background:#fafafa; border:1px solid #e2e2e2; border-radius:6px; padding:6px 9px; font-size:13px; white-space:pre-wrap; margin:6px 0; } .gdoc ul, .gdoc ol { margin:4px 0 8px; padding-inline-start:22px; }
 .gq, .gpass, .gvoc tr, .gdoc p, .gdoc li, .gdoc .gpre, .gdoc table { break-inside: avoid; page-break-inside: avoid; }
@@ -130,9 +131,12 @@ export function docHtml(title: string, markdown: string): string {
     const isTableRow = (line: string) => /\|/.test(line) && /^\s*\|?[^|]*\|/.test(line);
     const isTableRule = (line: string) => /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(line) && line.includes('-');
 
-    type Block = { kind: 'h' | 'p' | 'list' | 'table' | 'hr' | 'pre'; text: string };
+    type Item = { n: number | null; lines: string[] };
+    type Block =
+        | { kind: 'h' | 'p' | 'table' | 'hr' | 'pre'; text: string }
+        | { kind: 'list'; text: string; listKind: 'ul' | 'ol'; items: Item[] };
     const blocks: Block[] = [];
-    let list: 'ul' | 'ol' | null = null;
+    let open: { listKind: 'ul' | 'ol'; items: Item[] } | null = null;
     let para: string[] = [];
     let pre: string[] | null = null;
     const flushPara = () => {
@@ -142,19 +146,29 @@ export function docHtml(title: string, markdown: string): string {
         }
     };
     const closeList = () => {
-        if (list) {
-            blocks.push({ kind: 'list', text: `</${list}>` });
-            list = null;
+        if (open) {
+            blocks.push({ kind: 'list', text: '', listKind: open.listKind, items: open.items });
+            open = null;
         }
     };
+    const nextReal = (from: number) => {
+        for (let j = from + 1; j < lines.length; j += 1) if (lines[j].trim()) return lines[j];
+        return '';
+    };
+    const indentOf = (raw: string) => raw.length - raw.replace(/^[ \t]+/, '').length;
+    const isBullet = (t: string) => /^[-*•]\s+/.test(t);
+    const isNumbered = (t: string) => /^\d+[.)]\s+/.test(t);
+    /* سطر اختيارات زي "a) read" أو "b) goes" — تابع للبند اللي فوقه مش بند جديد. */
+    const isOptionLine = (t: string) => /^[a-eA-E][).]\s+/.test(t) || /^\([a-eA-E]\)\s*/.test(t);
 
     for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i].trim();
+        const raw = lines[i];
+        const line = raw.trim();
         if (pre) {
             if (/^```/.test(line)) {
                 blocks.push({ kind: 'pre', text: esc(pre.join('\n')) });
                 pre = null;
-            } else pre.push(lines[i]);
+            } else pre.push(raw);
             continue;
         }
         if (/^```/.test(line)) {
@@ -165,7 +179,10 @@ export function docHtml(title: string, markdown: string): string {
         }
         if (!line) {
             flushPara();
-            closeList();
+            /* سطر فاضي جوه قائمة مش بيقفلها: بند وراه بند، أو سطر متزوق، أو اختيارات. */
+            const next = nextReal(i);
+            const keepsList = open && next && (isBullet(next) || isNumbered(next) || isOptionLine(next) || indentOf(next) >= 2);
+            if (!keepsList) closeList();
             continue;
         }
         const h = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -202,19 +219,27 @@ export function docHtml(title: string, markdown: string): string {
             blocks.push({ kind: 'table', text: html });
             continue;
         }
-        const bullet = /^[-*•]\s+(.*)$/.exec(line);
-        const num = /^\d+[.)]\s+(.*)$/.exec(line);
-        if (bullet || num) {
+        const numbered = isNumbered(line);
+        const bullet = isBullet(line);
+        if (numbered || bullet) {
             flushPara();
-            const kind = bullet ? 'ul' : 'ol';
-            if (list !== kind) {
+            const listKind: 'ul' | 'ol' = numbered ? 'ol' : 'ul';
+            const n = numbered ? parseInt(line, 10) : null;
+            const body = numbered ? line.replace(/^\d+[.)]\s*/, '') : line.replace(/^[-*•]\s+/, '');
+            if (open && open.listKind === listKind) {
+                open.items.push({ n, lines: [body] });
+            } else {
                 closeList();
-                blocks.push({ kind: 'list', text: `<${kind} dir="${dirOf(line)}">` });
-                list = kind;
+                open = { listKind, items: [{ n, lines: [body] }] };
             }
-            blocks.push({ kind: 'list', text: `<li dir="${dirOf(line)}">${inline((bullet || num)![1])}</li>` });
             continue;
         }
+        /* سطر متزوق أو اختيارات تحت بند: بيفضل جوه البند. */
+        if (open && (indentOf(raw) >= 2 || isOptionLine(line))) {
+            open.items[open.items.length - 1].lines.push(line);
+            continue;
+        }
+        if (open && !isBullet(line) && !isNumbered(line)) closeList();
         para.push(line);
     }
     if (pre) blocks.push({ kind: 'pre', text: esc(pre.join('\n')) });
@@ -244,6 +269,24 @@ export function docHtml(title: string, markdown: string): string {
             }
             if (b.kind === 'p') return `<p dir="${dirOf(b.text)}">${inline(b.text)}</p>`;
             if (b.kind === 'hr') return '<hr class="grule" />';
+            if (b.kind === 'list') {
+                const first = b.items.find((it) => it.n != null);
+                const dir = dirOf(b.items.map((it) => it.lines.join(' ')).join(' '));
+                const openTag =
+                    b.listKind === 'ol' ? `<ol start="${first && first.n ? first.n : 1}" dir="${dir}">` : `<ul dir="${dir}">`;
+                const items = b.items
+                    .map((it) => {
+                        const attr = b.listKind === 'ol' && it.n != null ? ` value="${it.n}"` : '';
+                        const main = `<span dir="${dirOf(it.lines[0])}">${inline(it.lines[0])}</span>`;
+                        const sub = it.lines
+                            .slice(1)
+                            .map((t) => `<div class="gsub" dir="${dirOf(t)}">${inline(t)}</div>`)
+                            .join('');
+                        return `<li${attr}>${main}${sub}</li>`;
+                    })
+                    .join('');
+                return `${openTag}${items}</${b.listKind}>`;
+            }
             if (b.kind === 'pre') return `<pre class="gpre" dir="ltr">${b.text}</pre>`;
             return b.text;
         })
