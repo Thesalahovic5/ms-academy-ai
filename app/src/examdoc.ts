@@ -119,6 +119,8 @@ export function docHtml(title: string, markdown: string): string {
         .replace(/\r/g, '')
         /* الموظف بيكتب رقم البند جوه نجمة تقيل: **1. السؤال** — بنفكها عشان البند يترقم ويتظبط. */
         .replace(/^\s*\*\*\s*(\d+[.)])\s*([^\n]*?)\s*\*\*\s*$/gm, '$1 **$2**')
+        /* أو الرقم لوحده تقيل: **1.** السؤال */
+        .replace(/^\s*\*\*\s*(\d+[.)])\s*\*\*\s*/gm, '$1 ')
         .split('\n');
 
     const arrows = (t: string) => {
@@ -145,6 +147,26 @@ export function docHtml(title: string, markdown: string): string {
         const ar = (text.match(/[\u0600-\u06FF]/g) || []).length;
         const en = (text.match(/[A-Za-z]/g) || []).length;
         return ar >= en ? 'rtl' : 'ltr';
+    };
+
+    /* اختيارات مكتوبة على نفس سطر السؤال: a) go b) goes c) going d) gone */
+    const splitOptions = (text: string): { main: string; opts: string[] } | null => {
+        const marks = [...text.matchAll(/(^|\s)(\(?)([a-eA-E])[).]\s/g)];
+        if (marks.length < 2) return null;
+        const at = marks.map((m) => (m.index || 0) + m[1].length);
+        const letters = marks.map((m) => m[3].toLowerCase());
+        if (letters[0] !== 'a' && letters[0] !== 'b') return null;
+        for (let i = 1; i < letters.length; i += 1)
+            if (letters[i].charCodeAt(0) !== letters[i - 1].charCodeAt(0) + 1) return null;
+        const main = text.slice(0, at[0]).trim();
+        if (!main) return null;
+        const opts = at.map((pos, i) =>
+            text
+                .slice(pos, i + 1 < at.length ? at[i + 1] : text.length)
+                .trim()
+                .replace(/^\(([a-eA-E])\)\s*/, '$1) ')
+        );
+        return { main, opts };
     };
 
     const cells = (row: string) =>
@@ -247,11 +269,13 @@ export function docHtml(title: string, markdown: string): string {
             const listKind: 'ul' | 'ol' = numbered ? 'ol' : 'ul';
             const n = numbered ? parseInt(line, 10) : null;
             const body = numbered ? line.replace(/^\d+[.)]\s*/, '') : line.replace(/^[-*•]\s+/, '');
+            const split = splitOptions(body);
+            const itemLines = split ? [split.main, ...split.opts] : [body];
             if (open && open.listKind === listKind) {
-                open.items.push({ n, lines: [body] });
+                open.items.push({ n, lines: itemLines });
             } else {
                 closeList();
-                open = { listKind, items: [{ n, lines: [body] }] };
+                open = { listKind, items: [{ n, lines: itemLines }] };
             }
             continue;
         }
@@ -270,7 +294,7 @@ export function docHtml(title: string, markdown: string): string {
     /* اسم الملف: أول عنوان حقيقي، مش عنوان إداري ومش عنوان فاضي. */
     const headings = [...String(markdown || '').matchAll(/^#{1,6}\s+(.*)$/gm)]
         .map((m) => m[1].replace(/[*_`$]/g, '').trim())
-        .filter((t) => t && !ADMIN_HEAD.test(t));
+        .filter((t) => t && !ADMIN_HEAD.test(t) && !/^(Exercise|Unit|Lesson|تمرين|تدريب|وحدة)\b/i.test(t));
     const name = title || headings[0] || 'Document';
     /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
     const kept = blocks
