@@ -345,7 +345,7 @@ function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => v
         try {
             await decideApproval(row.id, verdict, row.job_id);
             setRows((prev) => prev.filter((item) => item.id !== row.id));
-            setNote(verdict === 'approved' ? 'اتسجلت موافقتك، والملف بقى معتمد.' : 'اتسجل رفضك، والموظف هيعيد الشغل.');
+            setNote(verdict === 'approved' ? 'اتسجلت موافقتك والملف بقى معتمد. اتكتب طلب تسليم للواتساب بحالة "مستني"؛ الملف ماتبعتش لسه، والبرنامج مابيبعتش واتساب بنفسه.' : 'اتسجل رفضك، والموظف هيعيد الشغل.');
         } catch (problem) {
             setNote(problem instanceof DbError ? problem.message : 'القرار ماتسجلش.');
         } finally {

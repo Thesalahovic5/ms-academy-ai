@@ -1,3 +1,4 @@
+import { examHtml, parseExam } from './examdoc';
 /* اتصال البرنامج بقاعدة بياناته الحقيقية (Supabase).
    المفتاح اللي هنا هو الـpublishable، آمن في المتصفح.
    الحماية الحقيقية في القاعدة نفسها: كل صف مربوط بصاحب الحساب (auth.uid)
@@ -266,6 +267,38 @@ export async function decideApproval(id: string, verdict: 'approved' | 'rejected
         headers: { prefer: 'return=minimal' },
         body: JSON.stringify({ status: verdict }),
     });
+    if (verdict === 'approved') await queueDelivery(jobId);
+}
+
+/* بعد الموافقة بس: الملفات الجاهزة بتتكتب في deliveries بحالة requested.
+   البرنامج مابيبعتش واتساب؛ اللي بيقرا الصفوف دي ويبعتها هو الجسر. */
+async function queueDelivery(jobId: string): Promise<void> {
+    const outs = await rest<{ content: string }[]>(`outputs?job_id=eq.${encodeURIComponent(jobId)}&is_final=is.true&select=content&limit=1`);
+    if (!outs.length) return;
+    const text = outs[0].content;
+    const exam = parseExam(text);
+    const files = exam
+        ? [
+              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false) },
+              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true) },
+          ]
+        : [{ file_name: `work-${jobId.slice(0, 8)}.md`, mime: 'text/markdown', content: text }];
+    await rest('deliveries', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify(files.map((file) => ({ job_id: jobId, ...file }))),
+    });
+    await rest(`jobs?id=eq.${encodeURIComponent(jobId)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ delivery: 'requested' }),
+    });
+}
+
+export type DeliveryRow = { id: string; job_id: string; file_name: string; status: 'requested' | 'sent' | 'failed'; error: string | null; sent_at: string | null };
+
+export async function listDeliveries(): Promise<DeliveryRow[]> {
+    return rest<DeliveryRow[]>('deliveries?select=id,job_id,file_name,status,error,sent_at&order=created_at.desc&limit=30');
 }
 
 /* ——— الحضور: بيتسجل في القاعدة لكل يوم ——— */
@@ -354,4 +387,34 @@ async function healApprovals(): Promise<void> {
     } catch (problem) {
         /* القراءة العادية بتكمل، والخطأ الحقيقي هيظهر فيها */
     }
+}
+
+/* ——— مركز المستندات: كل الملفات النهائية اللي الموظفين أنتجوها فعلًا ——— */
+
+export type DocRow = { id: string; job_id: string; content: string; created_at: string; request: string; jobStatus: string; delivery: string };
+
+export async function listFinalDocs(): Promise<DocRow[]> {
+    const rows = await rest<any[]>('outputs?is_final=is.true&select=id,job_id,content,created_at,jobs(request,status,delivery)&order=created_at.desc&limit=60');
+    return rows.map((row) => {
+        const job = Array.isArray(row.jobs) ? row.jobs[0] : row.jobs;
+        return {
+            id: row.id,
+            job_id: row.job_id,
+            content: String(row.content || ''),
+            created_at: row.created_at,
+            request: String(job?.request || ''),
+            jobStatus: String(job?.status || ''),
+            delivery: String(job?.delivery || 'none'),
+        };
+    });
+}
+
+/* ——— أرقام التحليلات: عدّ بس من صفوف حقيقية ——— */
+
+export async function attendanceSince(date: string): Promise<{ status: string; session_date: string }[]> {
+    return rest(`attendance?session_date=gte.${encodeURIComponent(date)}&select=status,session_date&limit=5000`);
+}
+
+export async function jobStatuses(): Promise<{ status: string }[]> {
+    return rest('jobs?select=status&limit=1000');
 }

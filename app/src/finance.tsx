@@ -84,13 +84,69 @@ export function FinanceScreen({ lang }: { lang: Lang }) {
     const sum = (pick: (tx: Tx) => boolean) => rows.filter(pick).reduce((total, tx) => total + tx.amount, 0);
     const revenue = sum((tx) => tx.kind === 'in');
     const expenses = sum((tx) => tx.kind === 'out');
-    const net = revenue - expenses;
     const collected = sum((tx) => tx.kind === 'in' && tx.status === 'paid');
     const due = sum((tx) => tx.kind === 'in' && tx.status === 'due');
     const cash = collected - sum((tx) => tx.kind === 'out' && tx.status === 'paid');
+    const net = cash; /* الصافي = المحصّل فعلًا ناقص المصروف المدفوع فعلًا. المستحق مش داخل. */
 
     const students = Array.from(new Set(rows.map((tx) => tx.student).filter(Boolean)));
     const courses = Array.from(new Set(rows.map((tx) => tx.course).filter(Boolean)));
+
+
+    const monthOf = (date: string) => String(date || '').slice(0, 7) || '—';
+    const months = useMemo(() => {
+        const map = new Map<string, { month: string; got: number; paid: number }>();
+        rows.forEach((tx) => {
+            if (tx.status !== 'paid') return;
+            const key = monthOf(tx.date);
+            const item = map.get(key) || { month: key, got: 0, paid: 0 };
+            if (tx.kind === 'in') item.got += tx.amount;
+            else item.paid += tx.amount;
+            map.set(key, item);
+        });
+        return Array.from(map.values()).sort((x, y) => (x.month < y.month ? 1 : -1));
+    }, [rows]);
+    const forecast = useMemo(() => {
+        const map = new Map<string, { month: string; due: number; count: number }>();
+        rows.forEach((tx) => {
+            if (tx.kind !== 'in' || tx.status !== 'due') return;
+            const key = monthOf(tx.date);
+            const item = map.get(key) || { month: key, due: 0, count: 0 };
+            item.due += tx.amount;
+            item.count += 1;
+            map.set(key, item);
+        });
+        return Array.from(map.values()).sort((x, y) => (x.month < y.month ? 1 : -1));
+    }, [rows]);
+
+    const saveFile = (name: string, text: string, type: string) => {
+        const blob = new Blob([text], { type });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = name;
+        anchor.click();
+        URL.revokeObjectURL(url);
+    };
+    const downloadCsv = () => {
+        const head = ['date', 'kind', 'status', 'amount', 'currency', 'student', 'course', 'category', 'note'];
+        const q = (v: unknown) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+        const lines = [head.join(',')].concat(rows.map((tx) => [tx.date, tx.kind, tx.status, tx.amount, tx.currency, tx.student, tx.course, tx.category, tx.note].map(q).join(',')));
+        saveFile(`finance-${currency}-${today()}.csv`, '\ufeff' + lines.join('\n'), 'text/csv;charset=utf-8');
+    };
+    const downloadReport = () => {
+        const esc = (v: unknown) => String(v == null ? '' : v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+        const list = rows
+            .slice()
+            .sort((x, y) => (x.date < y.date ? 1 : -1))
+            .map((tx) => `<tr><td>${esc(tx.date)}</td><td>${tx.kind === 'in' ? 'إيراد' : 'مصروف'}</td><td>${tx.status === 'paid' ? 'محصّل/مدفوع' : 'مستحق'}</td><td>${esc(money(tx.amount, tx.currency || currency))}</td><td>${esc(tx.student)} ${esc(tx.course)} ${esc(tx.category)}</td></tr>`)
+            .join('');
+        const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير مالي</title><style>@page{size:A4;margin:14mm 12mm}body{font-family:Cairo,Arial,sans-serif;color:#14203a}.brand{display:flex;justify-content:space-between;border-bottom:3px solid #b3122f;padding-bottom:6px;margin-bottom:10px}.brand b{color:#b3122f;font-size:18px}table{width:100%;border-collapse:collapse;font-size:12px}td,th{border:1px solid #c8d3e8;padding:4px 6px;text-align:right}.k{margin:6px 0;font-size:13px}.n{font-size:11px;background:#fff8e6;border:1px solid #f0d79a;padding:6px 9px;margin-top:10px}</style></head><body><div class="brand"><b>مستر محمد صلاح</b><span>01555537241</span></div><h1>تقرير مالي (${esc(currency)})</h1>
+<p class="k">محصّل فعلًا: ${esc(money(collected, currency))} · مستحق ولم يُحصّل: ${esc(money(due, currency))} · مصروفات: ${esc(money(expenses, currency))} · الصافي المسجل: ${esc(money(net, currency))}</p>
+<table><tr><th>التاريخ</th><th>النوع</th><th>الحالة</th><th>المبلغ</th><th>تفاصيل</th></tr>${list}</table>
+<p class="n">كل رقم هنا من حركة سجلها صاحب الحساب. المستحق غير محصّل وغير داخل في المحصّل. ${esc(today())}</p></body></html>`;
+        saveFile(`تقرير مالي ${currency} ${today()}.html`, html, 'text/html;charset=utf-8');
+    };
 
     const write = (next: Book) => setSaved(next);
 
@@ -205,7 +261,7 @@ export function FinanceScreen({ lang }: { lang: Lang }) {
         exp: ar
             ? `مجموع ${rows.filter((tx) => tx.kind === 'out').length} حركة مصروف.`
             : `Sum of the ${rows.filter((tx) => tx.kind === 'out').length} expense entries.`,
-        net: ar ? `الإيرادات ${money(revenue, currency)} ناقص المصروفات ${money(expenses, currency)}.` : `Revenue minus expenses.`,
+        net: ar ? `المحصّل فعلًا ${money(collected, currency)} ناقص المصروف المدفوع فعلًا. المستحق مش داخل.` : `Collected minus expenses actually paid. Dues are not included.`,
         col: ar ? 'الإيرادات اللي حالتها محصّل بس.' : 'Income entries marked collected only.',
         due: ar ? 'الإيرادات اللي حالتها مستحق، لسه ماوصلتش.' : 'Income entries marked due.',
         cash: ar
@@ -495,20 +551,71 @@ export function FinanceScreen({ lang }: { lang: Lang }) {
 
             <section className="ms-card">
                 <div className="ms-card-head">
+                    <h2>{ar ? 'الفعلي بالشهر' : 'Actuals by month'}</h2>
+                    <span className="ms-card-sub">{ar ? 'محصّل ومدفوع فعلًا بس' : 'collected and paid only'}</span>
+                </div>
+                {months.length ? (
+                    <div className="ms-ledger">
+                        {months.map((m) => (
+                            <div className="ms-ledger-row" key={m.month}>
+                                <span className="ms-ledger-main">
+                                    <span className="ms-ledger-amount">{m.month}</span>
+                                    <span className="ms-ledger-meta">
+                                        {ar ? 'محصّل' : 'collected'} {money(m.got, currency)} · {ar ? 'مصروف' : 'paid out'} {money(m.paid, currency)} · {ar ? 'الصافي' : 'net'} {money(m.got - m.paid, currency)}
+                                    </span>
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="ms-note">{ar ? 'مفيش حركة محصّلة أو مدفوعة لسه.' : 'No collected or paid entries yet.'}</p>
+                )}
+            </section>
+
+            <section className="ms-card ms-card-forecast">
+                <div className="ms-card-head">
+                    <h2>{ar ? 'توقع (مش فعلي)' : 'Forecast (not actual)'}</h2>
+                    <span className="ms-card-sub">{ar ? 'من المستحقات اللي سجلتها بنفسك' : 'from dues you entered'}</span>
+                </div>
+                {forecast.length ? (
+                    <div className="ms-ledger">
+                        {forecast.map((m) => (
+                            <div className="ms-ledger-row" key={m.month}>
+                                <span className="ms-ledger-main">
+                                    <span className="ms-ledger-amount">{m.month}</span>
+                                    <span className="ms-ledger-meta">
+                                        {ar ? 'مستحق متوقع' : 'expected'} {money(m.due, currency)} · {m.count} {ar ? 'حركة' : 'entries'}
+                                    </span>
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="ms-note">{ar ? 'مفيش مستحقات مسجلة، فمفيش توقع.' : 'No dues entered, so no forecast.'}</p>
+                )}
+                <p className="ms-note">
+                    {ar
+                        ? 'الأرقام دي مش محصّلة ومش داخلة في أي رقم فعلي فوق. هي مجموع مستحقات إنت سجلتها وحالتها لسه "مستحق"، ومفيش تنبؤ بيتحسب من عندنا.'
+                        : 'These are not collected and are not part of any actual number above. They only add up dues you entered that are still marked due; nothing is predicted.'}
+                </p>
+            </section>
+
+            <section className="ms-card">
+                <div className="ms-card-head">
                     <h2>{ar ? 'تقرير مالي' : 'Finance report'}</h2>
                 </div>
                 <p className="ms-note">
                     {ar
-                        ? 'الصفحة دي مابتطبعش ومابتـنزّلش ملفات لوحدها، فالملف بيتبعت من هنا ويوصلك على واتساب.'
-                        : 'This page cannot print or download by itself, so the file is requested here and reaches you on WhatsApp.'}
+                        ? 'التقرير بيتعمل جوه البرنامج من حركاتك بس، وبينزل ملف A4 أو جدول CSV. مفيش إرسال ولا دفع من هنا.'
+                        : 'The report is built inside the app from your entries only, as an A4 file or a CSV. Nothing is sent or paid from here.'}
                 </p>
                 <div className="ms-row-actions">
-                    <button type="button" className="ms-btn ms-btn-primary" onClick={requestReport} disabled={wake.busy || !rows.length}>
-                        {wake.busy ? '...' : wake.status === 'accepted' ? (ar ? 'الطلب وصل' : 'Request sent') : ar ? 'اطلب التقرير' : 'Request the report'}
+                    <button type="button" className="ms-btn ms-btn-primary" onClick={downloadReport} disabled={!rows.length}>
+                        {ar ? 'نزّل التقرير A4' : 'Download A4 report'}
                     </button>
-                    {['forbidden', 'invalid', 'conflict', 'unavailable'].includes(wake.status) ? (
-                        <span className="ms-note ms-note-warn">{wake.message || (ar ? 'الطلب ماراحش.' : 'The request failed.')}</span>
-                    ) : null}
+                    <button type="button" className="ms-btn ms-btn-ghost" onClick={downloadCsv} disabled={!rows.length}>
+                        {ar ? 'نزّل CSV' : 'Download CSV'}
+                    </button>
                 </div>
             </section>
         </div>

@@ -92,6 +92,9 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/bank', key: 'bank', icon: 'abc' },
         { to: '/search', key: 'searchPage', icon: 'search' },
         { to: '/groups', key: 'groups', icon: 'users' },
+        { to: '/documents', key: 'documents', icon: 'file' },
+        { to: '/analytics', key: 'analyticsPage', icon: 'chart' },
+        { to: '/automation', key: 'automation', icon: 'bell' },
         { to: '/finance', key: 'finance', icon: 'chart' },
         { to: '/schedule', key: 'schedulePage', icon: 'calendar' },
         { to: '/studio', key: 'education', icon: 'book' },
@@ -100,7 +103,6 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/soon/creative', key: 'creative', icon: 'palette', soon: true },
         { to: '/soon/video', key: 'video', icon: 'play', soon: true },
         { to: '/students', key: 'students', icon: 'user' },
-        { to: '/soon/analytics', key: 'analytics', icon: 'chart', soon: true },
         { to: '/soon/marketing', key: 'marketing', icon: 'mega', soon: true },
     ];
 }
@@ -113,6 +115,9 @@ const EXTRA: Record<string, { ar: string; en: string }> = {
     bank: { ar: 'بنك الأسئلة', en: 'Question bank' },
     searchPage: { ar: 'بحث شامل', en: 'Search' },
     groups: { ar: 'المجموعات', en: 'Groups' },
+    documents: { ar: 'المستندات', en: 'Documents' },
+    analyticsPage: { ar: 'التحليلات', en: 'Analytics' },
+    automation: { ar: 'الأتمتة والتذكيرات', en: 'Automation' },
     grammar: { ar: 'مختبر القواعد', en: 'Grammar Laboratory' },
     vocab: { ar: 'مركز المفردات', en: 'Vocabulary Center' },
     creative: { ar: 'استوديو التصميم', en: 'Creative Studio' },
@@ -193,6 +198,7 @@ export function useLang() {
 
 export function Shell({ children, lang, setLang, pending }: { children: React.ReactNode; lang: Lang; setLang: (next: Lang) => void; pending: number }) {
     const items = navItems(lang, pending);
+    const [more, setMore] = useState(false);
     const [query, setQuery] = useState('');
     const hits = useMemo(() => {
         const q = query.trim();
@@ -269,13 +275,27 @@ export function Shell({ children, lang, setLang, pending }: { children: React.Re
                     </div>
                 </header>
                 <nav className="ms-mobile-nav">
-                    {items.slice(0, 5).map((item) => (
-                        <Link key={item.to} to={item.to} className="ms-mobile-item">
+                    {items.filter((item) => ['/', '/employees', '/approvals', '/library'].includes(item.to)).map((item) => (
+                        <Link key={item.to} to={item.to} className="ms-mobile-item" onClick={() => setMore(false)}>
                             <Icon name={item.icon} />
                             <span>{label(lang, item.key)}</span>
                         </Link>
                     ))}
+                    <button type="button" className="ms-mobile-item" aria-expanded={more} onClick={() => setMore((value) => !value)}>
+                        <Icon name="grid" />
+                        <span>{lang === 'ar' ? 'كل الشاشات' : 'All screens'}</span>
+                    </button>
                 </nav>
+                {more ? (
+                    <div className="ms-mobile-more">
+                        {items.filter((item) => !item.soon).map((item) => (
+                            <Link key={item.to} to={item.to} className="ms-mobile-more-item" onClick={() => setMore(false)}>
+                                <Icon name={item.icon} />
+                                <span>{label(lang, item.key)}</span>
+                            </Link>
+                        ))}
+                    </div>
+                ) : null}
                 <main className="ms-content">{children}</main>
                 <footer className="ms-foot">
                     <span>{t(lang, 'truth')}</span>

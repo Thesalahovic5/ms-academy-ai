@@ -1033,3 +1033,13 @@ body { background: #060b1c; }
 .ms-att-list { display: grid; gap: 8px; margin-top: 10px; }
 .ms-att-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid var(--ms-line); border-radius: 10px; padding: 8px 10px; }
 .ms-att-name { font-size: 13px; }
+
+/* قايمة كل الشاشات على الموبايل */
+.ms-mobile-more { display: none; }
+@media (max-width: 900px) {
+    button.ms-mobile-item { background: transparent; font-family: inherit; cursor: pointer; }
+    .ms-mobile-more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; background: rgba(6, 11, 28, 0.97); border-bottom: 1px solid var(--ms-line); }
+    .ms-mobile-more-item { display: flex; align-items: center; gap: 8px; padding: 10px 8px; border: 1px solid var(--ms-line); border-radius: 12px; color: #e6edff; text-decoration: none; font-size: 12px; min-width: 0; }
+    .ms-mobile-more-item .ms-icon { width: 16px; height: 16px; flex: none; }
+}
+.ms-input { box-sizing: border-box; max-width: 100%; }
