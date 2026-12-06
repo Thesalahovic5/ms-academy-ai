@@ -97,9 +97,38 @@ async function supa(table, { method = 'GET', body, query = '' } = {}) {
     return text ? JSON.parse(text) : [];
 }
 
+/* ——— حدود الخصوصية قبل أي نداء للموديل ———
+   مفتاح Gemini على الخطة المجانية: شروط جوجل للخطة غير المدفوعة بتقول
+   إن الطلبات والردود ممكن تُستخدم لتحسين المنتجات وممكن يراجعها بشر.
+   فممنوع يدخل الموديل أي حاجة تعرّف طالب: اسم، رقم تليفون، رقم قومي،
+   إيميل، ولا صفوف درجات أو فلوس. المسموح: مناهج عامة، مادة المدرس نفسه،
+   وأمثلة مصطنعة. الحساب بيتعمل في كود البرنامج، مش بسؤال الموديل. */
+
+const PRIVACY_PATTERNS = [
+    { name: 'phone_number', pattern: /(?:\+?\d[\d\s()\-]{7,}\d)/ },
+    { name: 'email', pattern: /[\w.+-]+@[\w-]+\.[A-Za-z]{2,}/ },
+    { name: 'national_id', pattern: /\b\d{14}\b/ },
+];
+
+function privacyFindings(text) {
+    const value = String(text || '');
+    return PRIVACY_PATTERNS.filter((item) => item.pattern.test(value)).map((item) => item.name);
+}
+
+function assertModelSafe(text) {
+    const findings = privacyFindings(text);
+    if (!findings.length) return;
+    const error = new Error(`privacy_blocked: ${findings.join(', ')}`);
+    error.code = 'privacy_blocked';
+    error.findings = findings;
+    throw error;
+}
+
 /* ——— Gemini ——— */
 
 async function model(prompt, { json = false, temperature = 0.4 } = {}) {
+    // الحد هنا مش اختياري: أي نداء فيه بيانات شخصية بيترفض قبل ما يخرج من السيرفر.
+    assertModelSafe(prompt);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         GEMINI_MODEL,
     )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -232,10 +261,14 @@ async function runJob(jobId) {
         });
         await supa('jobs', { method: 'PATCH', query: `?id=eq.${jobId}`, body: { status: 'ready_for_approval' } });
     } catch (error) {
+        const message =
+            error && error.code === 'privacy_blocked'
+                ? `الطلب فيه بيانات شخصية (${(error.findings || []).join('، ')})، والخطة المجانية للموديل مابتسمحش بتبعت بيانات زي دي. شيلها من الطلب، أو ابعت أرقام مجمّعة من غير تفاصيل طالب.`
+                : String(error.message).slice(0, 800);
         await supa('jobs', {
             method: 'PATCH',
             query: `?id=eq.${jobId}`,
-            body: { status: 'failed', error: String(error.message).slice(0, 800) },
+            body: { status: 'failed', error: message },
         });
     }
 }

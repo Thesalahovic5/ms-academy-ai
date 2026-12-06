@@ -6,6 +6,10 @@ this service is what holds the model key, runs the AI work, and stores the resul
 Nothing here fakes a result. If the keys are missing the service answers **503 with the missing names**,
 and `/health/deep` tells you whether the Gemini key and the Supabase connection actually work.
 
+## Privacy
+
+The AI model is on a free tier, so no student-identifying data ever reaches it, and attendance, grades and money are computed in code. The rule and where it is enforced: [PRIVACY.md](PRIVACY.md).
+
 ## What it does
 
 1. The owner writes a request in the app.
