@@ -1049,17 +1049,20 @@ export async function submitJobLive(
         const job = await createJob(title);
         jobId = job.id;
         onUpdate({ status: 'queued', remoteId: jobId });
-        await startJob(base, jobId);
     } catch (problem) {
         const message = problem instanceof DbError ? problem.message : '';
         onUpdate({
             status: 'failed',
-            reason: message
-                ? `القاعدة رفضت الطلب: ${message}`
-                : 'مش قادر أبدأ الشغل على السيرفر.',
+            reason: message ? `القاعدة رفضت الطلب: ${message}` : 'مش قادر أحفظ الطلب في القاعدة.',
         });
         return;
     }
+    /* نداء البدء مش هو مصدر الحقيقة: الدالة ممكن تخلص والرد يضيع (شبكة أو تأخير).
+       الحالة الحقيقية دايمًا من صف الشغل في القاعدة، فنداء البدء بيتسجل خطأه بس ومابيفشلش الشغل. */
+    let startError = '';
+    startJob(base, jobId).catch((problem) => {
+        startError = problem instanceof DbError ? problem.message : 'no_response';
+    });
 
     for (let round = 0; round < 60; round += 1) {
         await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -1083,6 +1086,10 @@ export async function submitJobLive(
             }
             if (job.status === 'failed') {
                 onUpdate({ status: 'failed', reason: job.error || 'التنفيذ فشل على السيرفر.' });
+                return;
+            }
+            if (job.status === 'queued' && startError && round >= 8) {
+                onUpdate({ status: 'failed', reason: `الدالة ماردتش وصف الشغل لسه في الطابور (${startError}).` });
                 return;
             }
             onUpdate({ status: job.status === 'queued' ? 'queued' : 'running' });

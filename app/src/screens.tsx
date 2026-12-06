@@ -316,7 +316,7 @@ function previewText(content: string): string {
     return text.length > 700 ? text.slice(0, 700) + '…' : text;
 }
 
-function RealApprovals({ ar }: { ar: boolean }) {
+function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => void }) {
     const signedIn = Boolean(readSession());
     const [rows, setRows] = useState<ApprovalRow[]>([]);
     const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -338,6 +338,7 @@ function RealApprovals({ ar }: { ar: boolean }) {
     };
 
     React.useEffect(load, [signedIn]);
+    React.useEffect(() => onCount(rows.length), [rows.length]);
 
     const decide = async (row: ApprovalRow, verdict: 'approved' | 'rejected') => {
         setBusy(row.id);
@@ -422,6 +423,7 @@ type Decisions = { approved: string[]; rejected: string[] };
 export function ApprovalCenter({ lang }: { lang: Lang }) {
     const ar = lang === 'ar';
     const [tab, setTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
+    const [realCount, setRealCount] = useState(0);
     const [saved, setSaved] = useLocalState('ms-decisions.v1', { approved: [], rejected: [] } as Decisions);
     const decisions: Decisions =
         saved && typeof saved === 'object' && Array.isArray((saved as Decisions).approved)
@@ -452,10 +454,10 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
             <PageHead
                 title={ar ? 'مركز الموافقات' : 'Approval Center'}
                 sub={
-                    pending.length
+                    pending.length + realCount
                         ? ar
-                            ? `${pending.length} طلب مستني قرارك من ${employees.length} موظفين. القرار بيتسجل على الجهاز، والرد بيتبعت للموظف من مكتبه.`
-                            : `${pending.length} requests waiting for your decision. The decision is saved on this device; the reply goes to the employee from his office.`
+                            ? `${pending.length + realCount} طلب مستني قرارك (${realCount} ملف جاهز من الشغل الحقيقي). القرار بيتسجل على الجهاز، والرد بيتبعت للموظف من مكتبه.`
+                            : `${pending.length + realCount} requests waiting for your decision (${realCount} finished files from the real work). The decision is saved on this device; the reply goes to the employee from his office.`
                         : ar
                           ? 'مفيش طلب مستني قرارك دلوقتي. كل اللي جاي هنا من الموظفين نفسهم، مش من رسايل جاهزة.'
                           : 'Nothing waiting for your decision right now. Everything here comes from the employees themselves.'
@@ -474,13 +476,13 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
                     >
                         {tabLabel(key)}
                         <span className="ms-tab-count">
-                            {key === 'pending' ? pending.length : key === 'approved' ? approved.length : rejected.length}
+                            {key === 'pending' ? pending.length + realCount : key === 'approved' ? approved.length : rejected.length}
                         </span>
                     </button>
                 ))}
             </div>
 
-            <RealApprovals ar={ar} />
+            <RealApprovals ar={ar} onCount={setRealCount} />
 
             <div className="ms-grid ms-grid-approvals">
                 <section className="ms-card">
