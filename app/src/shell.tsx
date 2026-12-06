@@ -98,12 +98,11 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/finance', key: 'finance', icon: 'chart' },
         { to: '/schedule', key: 'schedulePage', icon: 'calendar' },
         { to: '/studio', key: 'education', icon: 'book' },
-        { to: '/soon/grammar-lab', key: 'grammar', icon: 'lab', soon: true },
-        { to: '/soon/vocabulary', key: 'vocab', icon: 'abc', soon: true },
-        { to: '/soon/creative', key: 'creative', icon: 'palette', soon: true },
-        { to: '/soon/video', key: 'video', icon: 'play', soon: true },
+        { to: '/emp/grammar', key: 'grammar', icon: 'lab' },
+        { to: '/emp/vocab', key: 'vocab', icon: 'abc' },
+        { to: '/emp/video', key: 'video', icon: 'play' },
         { to: '/students', key: 'students', icon: 'user' },
-        { to: '/soon/marketing', key: 'marketing', icon: 'mega', soon: true },
+        { to: '/emp/marketing', key: 'marketing', icon: 'mega' },
     ];
 }
 
