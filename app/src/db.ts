@@ -265,3 +265,29 @@ export async function decideApproval(id: string, verdict: 'approved' | 'rejected
         body: JSON.stringify({ status: verdict }),
     });
 }
+
+/* ——— الحضور: بيتسجل في القاعدة لكل يوم ——— */
+
+export type AttendanceRow = {
+    id: string;
+    student_id: string;
+    session_date: string;
+    status: 'present' | 'absent' | 'late' | 'excused';
+    note: string | null;
+};
+
+export async function listAttendance(date: string): Promise<AttendanceRow[]> {
+    return rest<AttendanceRow[]>(`attendance?session_date=eq.${encodeURIComponent(date)}&select=*`);
+}
+
+export async function markAttendance(
+    studentId: string,
+    date: string,
+    status: 'present' | 'absent' | 'late' | 'excused',
+): Promise<void> {
+    await rest('attendance?on_conflict=student_id,session_date', {
+        method: 'POST',
+        headers: { prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ student_id: studentId, session_date: date, status }),
+    });
+}

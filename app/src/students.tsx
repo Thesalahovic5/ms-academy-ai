@@ -5,8 +5,11 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+    AttendanceRow,
     DbError,
     Student,
+    listAttendance,
+    markAttendance,
     StudentInput,
     addStudent,
     archiveStudent,
@@ -45,6 +48,9 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [draft, setDraft] = useState<StudentInput>(EMPTY);
+    const [attDate, setAttDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [att, setAtt] = useState<Record<string, AttendanceRow['status']>>({});
+    const [attNote, setAttNote] = useState('');
     const [showForm, setShowForm] = useState(false);
 
     const load = async () => {
@@ -52,6 +58,7 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
         setError('');
         try {
             setRows(await listStudents());
+            await loadAttendance(attDate);
         } catch (problem) {
             setRows(null);
             setError(explain(problem, ar));
@@ -153,6 +160,31 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
         );
     }
 
+    const loadAttendance = async (date: string) => {
+        try {
+            const list = await listAttendance(date);
+            const map: Record<string, AttendanceRow['status']> = {};
+            list.forEach((row) => {
+                map[row.student_id] = row.status;
+            });
+            setAtt(map);
+            setAttNote('');
+        } catch (problem) {
+            setAttNote(explain(problem, ar));
+        }
+    };
+
+    const mark = async (studentId: string, status: AttendanceRow['status']) => {
+        const before = att[studentId];
+        setAtt((prev) => ({ ...prev, [studentId]: status }));
+        try {
+            await markAttendance(studentId, attDate, status);
+        } catch (problem) {
+            setAtt((prev) => ({ ...prev, [studentId]: before as AttendanceRow['status'] }));
+            setAttNote(explain(problem, ar));
+        }
+    };
+
     const active = (rows || []).filter((row) => row.status !== 'archived');
     const archived = (rows || []).filter((row) => row.status === 'archived');
 
@@ -190,6 +222,72 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
             </header>
 
             {error ? <p className="ms-note ms-note-bad">{error}</p> : null}
+
+            {rows ? (
+                <section className="ms-card">
+                    <div className="ms-card-head">
+                        <h2>{ar ? 'حضور اليوم' : 'Attendance'}</h2>
+                        <span className="ms-card-sub">
+                            {ar
+                                ? `${Object.keys(att).length} مسجل من ${active.length}`
+                                : `${Object.keys(att).length} marked of ${active.length}`}
+                        </span>
+                    </div>
+                    <p className="ms-field-label">{ar ? 'التاريخ' : 'Date'}</p>
+                    <input
+                        type="date"
+                        className="ms-search-input"
+                        value={attDate}
+                        onChange={(event) => {
+                            setAttDate(event.target.value);
+                            void loadAttendance(event.target.value);
+                        }}
+                    />
+                    {attNote ? <p className="ms-note ms-note-bad">{attNote}</p> : null}
+                    {active.length ? (
+                        <div className="ms-att-list">
+                            {active.map((student) => (
+                                <div className="ms-att-row" key={student.id}>
+                                    <span className="ms-att-name">{student.full_name}</span>
+                                    <span className="ms-chips">
+                                        {(['present', 'absent', 'late', 'excused'] as const).map((status) => (
+                                            <button
+                                                key={status}
+                                                type="button"
+                                                className={`ms-chip${att[student.id] === status ? ' is-on' : ''}`}
+                                                onClick={() => void mark(student.id, status)}
+                                            >
+                                                {status === 'present'
+                                                    ? ar
+                                                        ? 'حاضر'
+                                                        : 'Present'
+                                                    : status === 'absent'
+                                                      ? ar
+                                                          ? 'غايب'
+                                                          : 'Absent'
+                                                      : status === 'late'
+                                                        ? ar
+                                                            ? 'متأخر'
+                                                            : 'Late'
+                                                        : ar
+                                                          ? 'بعذر'
+                                                          : 'Excused'}
+                                            </button>
+                                        ))}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="ms-note">{ar ? 'ضيف طلاب الأول عشان تسجل حضورهم.' : 'Add students first to record attendance.'}</p>
+                    )}
+                    <p className="ms-note">
+                        {ar
+                            ? 'كل علامة بتتسجل في القاعدة على تاريخها، والتعديل بيحدّث نفس اليوم بدل ما يكرره.'
+                            : 'Every mark is saved in the database against its date; changing it updates the same day instead of duplicating it.'}
+                    </p>
+                </section>
+            ) : null}
 
             {showForm ? (
                 <section className="ms-card">
