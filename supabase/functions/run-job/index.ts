@@ -207,7 +207,7 @@ ${body}
 Deno.serve(async (request: Request) => {
     const cors = {
         'access-control-allow-origin': '*',
-        'access-control-allow-headers': 'authorization, content-type',
+        'access-control-allow-headers': 'authorization, content-type, apikey, x-client-info',
         'access-control-allow-methods': 'POST, OPTIONS',
     };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
