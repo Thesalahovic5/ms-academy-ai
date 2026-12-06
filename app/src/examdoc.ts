@@ -27,6 +27,9 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .head .brand { font-weight:800; font-size:18px; color:#b3122f; }
 .head .brand small { display:block; font-weight:700; font-size:12px; color:#333; direction:ltr; }
 .head .ttl { text-align:right; font-weight:700; font-size:13px; }
+.head .co { font-weight:800; font-size:14px; color:#111; }
+.docttl { text-align:right; font-weight:800; font-size:15px; margin:7px 0 3px; }
+.gthin { border:0; border-top:1px solid #e2b3bc; margin:3px 0 10px; }
 .ginfo { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; border:1.5px solid #b3122f; border-radius:8px; padding:6px 10px; margin:8px 0; font-weight:700; font-size:14px; }
 .gnote { font-size:13px; border:1px solid #b3122f; border-radius:8px; padding:6px 10px; margin-bottom:10px; }
 .gh { background:#b3122f; color:#fff; border-radius:6px; padding:5px 10px; font-weight:800; font-size:14px; line-height:1.4; margin:14px 0 8px; display:flex; justify-content:space-between; gap:8px; }
@@ -53,8 +56,16 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .pagebreak { break-before: page; page-break-before: always; }
 `;
 
+/* هيدر الورقة ثابت من عندنا: اسم المالك ورقمه يمين، سطر الشركة شمال، وخط أحمر تقيل،
+   وبعده عنوان الورقة بسطر عريض على اليمين، وخط رفيع. مفيش نص من الموظف بيدخل الهيدر. */
+export const OWNER_NAME = 'مستر محمد صلاح';
+export const OWNER_PHONE = '01555537241';
+export const OWNER_BRAND = 'شركة مستر محمد صلاح التعليمية';
+
 const head = (title: string) =>
-    `<div class="head"><div class="brand">مستر محمد صلاح<small>01555537241</small></div><div class="ttl">${esc(title)}</div></div>`;
+    `<div class="head"><div class="brand">${OWNER_NAME}<small>${OWNER_PHONE}</small></div><div class="co">${OWNER_BRAND}</div></div>` +
+    (title ? `<div class="docttl">${esc(title)}</div>` : '') +
+    '<hr class="gthin" />';
 
 const GROUP_TITLE: Record<string, string> = {
     mcq: 'Choose the correct answer',
@@ -108,6 +119,9 @@ const OWNER_TALK = /(يا فندم|ما يحتاج قرارك|قرارك|هل ت
 const BLANK = '\u0001';
 
 /* عناوين الموظف الإدارية: مالهاش لازمة على الورقة، لا في النص ولا كعنوان للملف. */
+/* سطر البراند اللي الموظف بيكتبه في النص: الهيدر ثابت عندنا فالسطر ده بيتشال من الجسم. */
+const MODEL_BRAND = /(?:مؤسسة|مؤسسه|شركة|شركه|مدرسة|مدرسه|مركز|أكاديمية|اكاديمية|اكاديميه)[^\n]{0,40}(?:التعليمية|التعليميه|التعليمى)/;
+
 const ADMIN_HEAD =
     /^(إدارة|الإدارة|ادارة|الادارة)\s+(التطوير\s+)?(الأكاديمي|الاكاديمي|الأكاديمية|الاكاديمية|التعليمي|التعليمية)|^(Academic (Development|Administration|Department)|Management Office)\b/i;
 
@@ -295,15 +309,16 @@ export function docHtml(title: string, markdown: string): string {
     const headings = [...String(markdown || '').matchAll(/^#{1,6}\s+(.*)$/gm)]
         .map((m) => m[1].replace(/[*_`$]/g, '').trim())
         .filter((t) => t && !ADMIN_HEAD.test(t) && !/^(Exercise|Unit|Lesson|تمرين|تدريب|وحدة)\b/i.test(t));
-    const name = title || headings[0] || 'Document';
+    const docTitle = (title || headings[0] || '').replace(/\s+/g, ' ').trim();
+    const name = docTitle || 'Document';
     /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
     const kept = blocks
         .map((b) => {
             /* بنشيل كلام الموظف للمالك من جوه البنود كمان، مش من الفقرات بس. */
             if (b.kind !== 'list') return b;
-            return { ...b, items: b.items.filter((it) => !PREAMBLE.test(it.lines[0])) };
+            return { ...b, items: b.items.filter((it) => !PREAMBLE.test(it.lines[0]) && !(it.lines[0].length < 90 && MODEL_BRAND.test(it.lines[0]))) };
         })
-        .filter((b) => (b.kind === 'list' ? b.items.length > 0 : b.kind === 'table' || b.kind === 'hr' || !PREAMBLE.test(b.text)));
+        .filter((b) => (b.kind === 'list' ? b.items.length > 0 : b.kind === 'table' || b.kind === 'hr' || (!PREAMBLE.test(b.text) && !(b.text.length < 90 && MODEL_BRAND.test(b.text)))));
     /* بنقطع الورقة عند أول سؤال للمالك، سواء كان فقرة أو بند في قائمة. */
     const talkAt = kept.findIndex((b) => (b.kind === 'list' ? OWNER_TALK.test(b.items[0].lines.join(' ')) : b.kind !== 'table' && b.kind !== 'hr' && OWNER_TALK.test(b.text)));
     const content = talkAt >= 0 ? kept.slice(0, talkAt) : kept;
@@ -372,5 +387,5 @@ export function docHtml(title: string, markdown: string): string {
         })
         .join('');
 
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(name)}<div class="gdoc">${render}</div></body></html>`;
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(docTitle)}<div class="gdoc">${render}</div></body></html>`;
 }
