@@ -37,7 +37,7 @@ scripts/migrate.mjs  runs schema.sql when DATABASE_URL is set, otherwise prints 
 | `SUPABASE_SECRET_KEY` | server only | never in the page, never in git |
 | `SUPABASE_PUBLISHABLE_KEY` | browser | safe to expose by design |
 | `GEMINI_MODEL` | optional | defaults to `gemini-2.5-flash`; the model is configuration, not hardcoded |
-| `OWNER_TOKEN` | optional | if set, every `/api/*` call needs `Authorization: Bearer <token>` |
+| `OWNER_TOKEN` | required | every `/api/*` call and `/health/deep` needs `Authorization: Bearer <token>`. Without it the service refuses every request instead of running open |
 | `ALLOWED_ORIGIN` | optional | CORS origin, default `*`; set it to the hosted page origin |
 
 No `VITE_` or `NEXT_PUBLIC_` prefixes are needed: the page reads a small public config file
@@ -75,7 +75,7 @@ No `VITE_` or `NEXT_PUBLIC_` prefixes are needed: the page reads a small public 
 
 - **PDF.** Word and HTML are real files now. PDF needs a renderer on the server (headless Chromium or a
   PDF library); until that is added the endpoint says so instead of pretending.
-- **Accounts.** One owner. `OWNER_TOKEN` is the whole auth story; there are no user accounts yet.
+- **Accounts.** One owner. `OWNER_TOKEN` is the whole auth story and it is required: with it unset the service answers 503 `owner_auth_not_configured` to every `/api/*` call and to `/health/deep`, rather than staying open. `/health` stays public but only reports booleans, never secrets, and makes no model call.
 - **Streaming.** A job runs in the background and the app polls `/api/jobs/:id`.
 - **Library grounding.** The app's library (93 files, 62 units) is not sent to the model yet; wiring it in
   is the next step, and it will be sent as real unit text, not as a summary of it.

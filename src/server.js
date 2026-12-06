@@ -3,7 +3,7 @@
 // لو الإعدادات ناقصة، بيرجّع 503 برسالة واضحة. مفيش نتيجة متخيلة ولا رد مزيف.
 
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { ROSTER, employeeById } from './employees.js';
 
 const PORT = Number(process.env.PORT || 10000);
@@ -18,6 +18,7 @@ const missing = [];
 if (!GEMINI_API_KEY) missing.push('GEMINI_API_KEY');
 if (!SUPABASE_URL) missing.push('SUPABASE_URL');
 if (!SUPABASE_SECRET_KEY) missing.push('SUPABASE_SECRET_KEY');
+if (!OWNER_TOKEN) missing.push('OWNER_TOKEN');
 
 /* ——— أدوات صغيرة ——— */
 
@@ -41,10 +42,27 @@ function notConfigured(res) {
     });
 }
 
+function sameToken(given, expected) {
+    const a = Buffer.from(given);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+}
+
+/* كل حاجة تحت /api ومفتوحة على النت لازم كلمة المالك.
+   لو OWNER_TOKEN مش متظبط، السيرفر بيرفض الطلبات كلها (fail closed)
+   بدل ما يبقى مفتوح لأي حد يعرف العنوان. */
 function ownerOnly(req, res) {
-    if (!OWNER_TOKEN) return true;
-    const header = req.headers.authorization || '';
-    if (header === `Bearer ${OWNER_TOKEN}`) return true;
+    if (!OWNER_TOKEN) {
+        send(res, 503, {
+            error: 'owner_auth_not_configured',
+            message: 'السيرفر محتاج OWNER_TOKEN. مفيش طلب بيتقبل من غير كلمة المالك.',
+        });
+        return false;
+    }
+    const header = String(req.headers.authorization || '');
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (token && sameToken(token, OWNER_TOKEN)) return true;
     send(res, 401, { error: 'unauthorized' });
     return false;
 }
@@ -246,6 +264,7 @@ const server = createServer(async (req, res) => {
         // اختبار حقيقي: نداء صغير للموديل، وقراءة من قاعدة البيانات.
         // النتيجة هنا حقيقية، مش "الإعدادات موجودة".
         if (url.pathname === '/health/deep') {
+            if (!ownerOnly(req, res)) return;
             const checks = { gemini: { ok: false }, supabase: { ok: false }, schema: { ok: false } };
             if (!GEMINI_API_KEY) {
                 checks.gemini = { ok: false, error: 'GEMINI_API_KEY missing' };
