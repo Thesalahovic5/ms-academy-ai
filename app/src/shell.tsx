@@ -7,7 +7,7 @@ import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
 import { examHtml, parseExam } from './examdoc';
-import { DbError, createJob, finalOutput, readJob, startJob } from './db';
+import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, startJob } from './db';
 
 /* ——— اللغة ——— */
 export type Lang = 'ar' | 'en';
@@ -711,7 +711,7 @@ function Relay({ employee, script, lang }: { employee: Employee; script: string;
 export function Office({ employee, lang, log, add }: { employee: Employee; lang: Lang; log: LogMap; add: (id: string, entry: LogEntry) => void }) {
     const { isOwnerUser } = useFileContext();
     const wake = useWakeAgent();
-    const [serviceUrl] = useLocalState('ms-service.v1', '');
+    const [serviceUrl] = useLocalState('ms-service.v1', FUNCTIONS_URL);
     const [serviceToken] = useLocalState('ms-service-token.v1', '');
     const [storedQueue, setStoredQueue] = useLocalState('ms-queue.v1', {} as Record<string, JobRow[]>);
     const [queue, setQueue] = useState<Record<string, JobRow[]>>(
@@ -1109,7 +1109,7 @@ function Tasks({
     setQueue: React.Dispatch<React.SetStateAction<Record<string, JobRow[]>>>;
 }) {
     const ar = lang === 'ar';
-    const [serviceUrl] = useLocalState('ms-service.v1', '');
+    const [serviceUrl] = useLocalState('ms-service.v1', FUNCTIONS_URL);
     const [serviceToken] = useLocalState('ms-service-token.v1', '');
     const rows = Array.isArray(queue[employee.id]) ? queue[employee.id] : [];
     const [draft, setDraft] = useState('');
@@ -1322,7 +1322,7 @@ type Health = {
 
 function ServiceCard({ lang }: { lang: Lang }) {
     const ar = lang === 'ar';
-    const [savedUrl, setSavedUrl] = useLocalState('ms-service.v1', '');
+    const [savedUrl, setSavedUrl] = useLocalState('ms-service.v1', FUNCTIONS_URL);
     const [savedToken, setSavedToken] = useLocalState('ms-service-token.v1', '');
     const [tokenDraft, setTokenDraft] = useState(typeof savedToken === 'string' ? savedToken : '');
     const [draft, setDraft] = useState(typeof savedUrl === 'string' ? savedUrl : '');

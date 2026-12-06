@@ -4,6 +4,7 @@
    وسياسات RLS مابتسمحش لأي حد تاني يقرأ أو يكتب. */
 
 export const SUPABASE_URL = 'https://nvgjoudgbycktynujbin.supabase.co';
+export const FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
 export const SUPABASE_KEY = 'sb_publishable_I8OGzqzm6ly1_iewi5AmOQ_BvhZAJ2e';
 
 const SESSION_KEY = 'ms-supabase-session.v1';

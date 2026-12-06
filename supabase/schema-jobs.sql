@@ -89,7 +89,7 @@ create trigger jobs_touch before update on public.jobs
     for each row execute function public.jobs_touch();
 
 create or replace function public.jobs_audit()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
     insert into public.job_audit (table_name, row_id, action, actor_id)
     values (tg_table_name, coalesce(new.id, old.id)::text, lower(tg_op), auth.uid());
@@ -144,3 +144,19 @@ drop policy if exists job_audit_owner on public.job_audit;
 create policy job_audit_owner on public.job_audit
     for select to authenticated
     using (actor_id = auth.uid());
+
+-- الصلاحيات: RLS لوحدها مش كفاية، من غير grants أي قراءة أو كتابة بترجع
+-- 403 permission denied for table. الدالة بتستخدم service_role، والـ authenticated
+-- ممنوح كمان لكن RLS من غير policies معناها إنه مش شايف أي صف لحد ما نضيف سياسات مالك.
+grant usage on schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant select, insert, update, delete on public.jobs to service_role;
+grant select, insert, update, delete on public.tasks to service_role;
+grant select, insert, update, delete on public.outputs to service_role;
+grant select, insert, update, delete on public.approvals to service_role;
+grant select, insert, update, delete on public.job_audit to service_role;
+grant select, insert, update, delete on public.jobs to authenticated;
+grant select, insert, update, delete on public.tasks to authenticated;
+grant select, insert, update, delete on public.outputs to authenticated;
+grant select, insert, update, delete on public.approvals to authenticated;
+grant select, insert, update, delete on public.job_audit to authenticated;

@@ -95,3 +95,12 @@ create policy attendance_owner on public.attendance
     for all to authenticated
     using (owner_id = auth.uid())
     with check (owner_id = auth.uid());
+-- 4) الصلاحيات: RLS لوحدها مش كفاية، لازم grants للـ authenticated
+-- (من غير السطور دي أي قراءة أو كتابة بترجع 403 permission denied for table)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.students to authenticated;
+grant select, insert, update, delete on public.groups to authenticated;
+grant select, insert, update, delete on public.attendance to authenticated;
+grant select, insert, update, delete on public.students to service_role;
+grant select, insert, update, delete on public.groups to service_role;
+grant select, insert, update, delete on public.attendance to service_role;
