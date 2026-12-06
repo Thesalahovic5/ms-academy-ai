@@ -6,6 +6,7 @@ import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
 import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
+import { examHtml, parseExam } from './examdoc';
 import { DbError, createJob, finalOutput, readJob, startJob } from './db';
 
 /* ——— اللغة ——— */
@@ -825,7 +826,7 @@ export function Office({ employee, lang, log, add }: { employee: Employee; lang:
                         className="ms-textarea"
                         value={draft}
                         rows={3}
-                        maxLength={400}
+                        maxLength={3000}
                         placeholder={employee.examples[0]}
                         onChange={(event) => setDraft(event.target.value)}
                     />
@@ -934,6 +935,7 @@ export type JobRow = {
     reason?: string;
     remoteId?: string;
     output?: JobOutput;
+    teacher?: JobOutput;
     delivery: 'none' | 'ready' | 'requested';
 };
 
@@ -1066,9 +1068,15 @@ export async function submitJobLive(
             if (!job) continue;
             if (job.status === 'ready_for_approval' || job.status === 'approved') {
                 const text = await finalOutput(jobId);
+                const exam = text ? parseExam(text) : null;
                 onUpdate({
                     status: 'done',
-                    output: text ? { name: `شغل-${employeeLabel(jobId)}.md`, format: 'text', text } : undefined,
+                    output: exam
+                        ? { name: `${exam.title} - Student.html`, format: 'html', text: examHtml(exam, false) }
+                        : text
+                          ? { name: `شغل-${employeeLabel(jobId)}.md`, format: 'text', text }
+                          : undefined,
+                    teacher: exam ? { name: `${exam.title} - Teacher.html`, format: 'html', text: examHtml(exam, true) } : undefined,
                     delivery: text ? 'ready' : 'none',
                 });
                 return;
@@ -1156,14 +1164,15 @@ function Tasks({
         }
     };
 
-    const download = (row: JobRow) => {
-        if (!row.output) return;
-        const type = row.output.format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
-        const blob = new Blob([row.output.text], { type });
+    const download = (row: JobRow, which: 'output' | 'teacher' = 'output') => {
+        const file = which === 'teacher' ? row.teacher : row.output;
+        if (!file) return;
+        const type = file.format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
+        const blob = new Blob([file.text], { type });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = row.output.name;
+        anchor.download = file.name;
         anchor.click();
         URL.revokeObjectURL(url);
     };
@@ -1196,7 +1205,7 @@ function Tasks({
                     <input
                         className="ms-search-input"
                         value={draft}
-                        maxLength={200}
+                        maxLength={3000}
                         placeholder={ar ? 'اكتب المهمة اللي عايزها' : 'Write the task you want'}
                         onChange={(event) => setDraft(event.target.value)}
                         onKeyDown={(event) => {
@@ -1268,7 +1277,12 @@ function Tasks({
                                     <button type="button" className="ms-btn ms-btn-ghost" onClick={() => download(row)}>
                                         {ar ? 'نزّله' : 'Download'}
                                     </button>
-                                    {row.delivery === 'none' ? (
+                                    {row.teacher ? (
+                                        <button type="button" className="ms-btn ms-btn-ghost" onClick={() => download(row, 'teacher')}>
+                                            {ar ? 'نسخة المدرس' : 'Teacher copy'}
+                                        </button>
+                                    ) : null}
+                                    {row.delivery === 'none' || row.delivery === 'ready' ? (
                                         <button type="button" className="ms-btn ms-btn-primary" onClick={() => askDelivery(row)} disabled={wake.busy}>
                                             {ar ? 'حوّله على واتساب' : 'Send to WhatsApp'}
                                         </button>

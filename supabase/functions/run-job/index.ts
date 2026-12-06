@@ -184,6 +184,20 @@ ${task.brief}
         .map((row: any) => `## ${row.employee_name}\n${row.outputs?.[0]?.content || row.outputs?.content || ''}`)
         .join('\n\n');
     if (!body) throw new Error('every task failed');
+    const isExam = /امتحان|اختبار|exam|quiz|test/i.test(String(job.request));
+    if (isExam) {
+        const exam = await buildExam(job.request, body);
+        const { data: finalExam, error: examError } = await db
+            .from('outputs')
+            .insert({ job_id: jobId, task_id: null, employee_id: 'director', content: JSON.stringify(exam), is_final: true })
+            .select()
+            .single();
+        if (examError) throw new Error(`save output: ${examError.message}`);
+        const { error: apprError } = await db.from('approvals').insert({ job_id: jobId, output_id: finalExam?.id ?? null, status: 'pending' });
+        if (apprError) throw new Error(`save approval: ${apprError.message}`);
+        await db.from('jobs').update({ status: 'ready_for_approval' }).eq('id', jobId);
+        return { done: true, step: 'assembled' };
+    }
     const assembled = await model(
         `إنت المدير الأكاديمي. راجع شغل الموظفين ده واجمعه في ملف واحد مرتب للمالك.
 الطلب الأصلي: """${job.request}"""
@@ -199,9 +213,54 @@ ${body}
         .insert({ job_id: jobId, task_id: null, employee_id: 'director', content: assembled, is_final: true })
         .select()
         .single();
-    await db.from('approvals').insert({ job_id: jobId, output_id: final?.id ?? null, status: 'pending' });
+    const { error: apprError2 } = await db.from('approvals').insert({ job_id: jobId, output_id: final?.id ?? null, status: 'pending' });
+    if (apprError2) throw new Error(`save approval: ${apprError2.message}`);
     await db.from('jobs').update({ status: 'ready_for_approval' }).eq('id', jobId);
     return { done: true, step: 'assembled' };
+}
+
+/* معيار الامتحان: ٦ أسئلة × ٥ درجات = ٣٠، ومفردات إجبارية.
+   الدرجات بتتحسب في الكود، مش بيطلبها الموديل. لو الرد ناقص بنعيد مرة وبعدين بنفشل بصراحة. */
+type ExamQuestion = { n: number; type: string; q: string; options?: string[]; answer: string; marks: number };
+type ExamDoc = { title: string; grade: string; questions: ExamQuestion[]; vocabulary: { word: string; meaning: string; example: string }[]; total: number };
+
+function validExam(raw: any): ExamDoc | null {
+    if (!raw || !Array.isArray(raw.questions) || raw.questions.length < 6) return null;
+    const questions = raw.questions.slice(0, 6).map((item: any, index: number) => ({
+        n: index + 1,
+        type: String(item.type || 'mcq'),
+        q: String(item.q || '').trim(),
+        options: Array.isArray(item.options) ? item.options.map((o: any) => String(o)) : undefined,
+        answer: String(item.answer || '').trim(),
+        marks: 5,
+    }));
+    if (questions.some((item: ExamQuestion) => !item.q || !item.answer)) return null;
+    const vocabulary = (Array.isArray(raw.vocabulary) ? raw.vocabulary : [])
+        .map((item: any) => ({ word: String(item.word || '').trim(), meaning: String(item.meaning || '').trim(), example: String(item.example || '').trim() }))
+        .filter((item: any) => item.word && item.meaning);
+    if (vocabulary.length < 6) return null;
+    return { title: String(raw.title || 'Exam'), grade: String(raw.grade || ''), questions, vocabulary: vocabulary.slice(0, 12), total: 30 };
+}
+
+async function buildExam(request: string, staffWork: string): Promise<ExamDoc> {
+    const prompt = `إنت المدير الأكاديمي. اطلب امتحان إنجليزي كامل بناءً على طلب المالك وشغل الموظفين.
+الطلب: \"\"\"${request}\"\"\"
+شغل الموظفين:
+${staffWork.slice(0, 12000)}
+
+رجّع JSON بالشكل ده بالظبط، من غير أي كلام برّاه:
+{"title":"<عنوان الامتحان بالإنجليزي>","grade":"<الصف>","questions":[{"type":"mcq|correct|rearrange|short","q":"<السؤال بالإنجليزي>","options":["a","b","c","d"],"answer":"<الإجابة>"}],"vocabulary":[{"word":"","meaning":"<المعنى بالعربي>","example":"<جملة إنجليزي>"}]}
+شروط إجبارية: ٦ أسئلة بالظبط، وكل سؤال له إجابة. قسم مفردات فيه ٨ كلمات على الأقل من موضوع الامتحان. options للاختيار من متعدد بس.`;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+        const raw = await model(prompt, true, attempt ? 0.2 : 0.4);
+        try {
+            const doc = validExam(JSON.parse(raw));
+            if (doc) return doc;
+        } catch (_problem) {
+            /* JSON مش سليم، نعيد */
+        }
+    }
+    throw new Error('exam_incomplete: الموديل ماجابش ٦ أسئلة ومفردات كاملة بعد محاولتين');
 }
 
 Deno.serve(async (request: Request) => {

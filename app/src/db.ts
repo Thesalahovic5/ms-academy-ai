@@ -235,6 +235,7 @@ export type ApprovalRow = {
 };
 
 export async function listApprovals(status: 'pending' | 'approved' | 'rejected' = 'pending'): Promise<ApprovalRow[]> {
+    if (status === 'pending') await healApprovals();
     const rows = await rest<any[]>(
         `approvals?status=eq.${status}&select=id,job_id,output_id,status,created_at,outputs(content),jobs(request)&order=created_at.desc&limit=30`,
     );
@@ -330,4 +331,26 @@ export async function addGroup(input: GroupInput): Promise<GroupRow> {
 
 export async function deleteGroup(id: string): Promise<void> {
     await rest(`groups?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}
+
+/* لو شغل خلص وبقى جاهز للموافقة بس صف الموافقة ماتكتبش، بنكتبه هنا من المخرج النهائي الحقيقي.
+   مابنخترعش حاجة: لازم يكون فيه output نهائي موجود فعلًا في القاعدة. */
+async function healApprovals(): Promise<void> {
+    try {
+        const jobs = await rest<{ id: string; approvals: { id: string }[] }[]>(
+            'jobs?status=eq.ready_for_approval&select=id,approvals(id)&limit=30',
+        );
+        for (const job of jobs) {
+            if (job.approvals && job.approvals.length) continue;
+            const outs = await rest<{ id: string }[]>(`outputs?job_id=eq.${job.id}&is_final=is.true&select=id&limit=1`);
+            if (!outs.length) continue;
+            await rest('approvals', {
+                method: 'POST',
+                headers: { prefer: 'return=minimal' },
+                body: JSON.stringify({ job_id: job.id, output_id: outs[0].id, status: 'pending' }),
+            });
+        }
+    } catch (problem) {
+        /* القراءة العادية بتكمل، والخطأ الحقيقي هيظهر فيها */
+    }
 }

@@ -6,6 +6,7 @@ import { pendingApprovals, t } from './shell';
 import type { Lang } from './shell';
 import { DOCS, GRADES as UNITS } from './maktabaData';
 import { sortGrades } from './grades';
+import { parseExam } from './examdoc';
 import { DbError, ApprovalRow, decideApproval, listApprovals, readSession } from './db';
 
 /* ——— أجزاء مشتركة ——— */
@@ -306,6 +307,15 @@ export function EducationStudio({ lang }: { lang: Lang }) {
 
 /* ——— الملفات الجاهزة من شغل الموظفين الحقيقي ——— */
 
+function previewText(content: string): string {
+    const exam = parseExam(content || '');
+    if (exam) {
+        return `${exam.title} · ${exam.questions.length} أسئلة · ${exam.total} درجة · ${exam.vocabulary.length} كلمة مفردات. نسخة الطالب ونسخة المدرس جاهزين للتنزيل من صفحة الموظف.`;
+    }
+    const text = content || '';
+    return text.length > 700 ? text.slice(0, 700) + '…' : text;
+}
+
 function RealApprovals({ ar }: { ar: boolean }) {
     const signedIn = Boolean(readSession());
     const [rows, setRows] = useState<ApprovalRow[]>([]);
@@ -378,8 +388,7 @@ function RealApprovals({ ar }: { ar: boolean }) {
                             <span className="ms-kind">{new Date(row.created_at).toLocaleString('ar-EG')}</span>
                         </div>
                         <p className="ms-approval-detail">
-                            {(row.content || '').slice(0, 700)}
-                            {(row.content || '').length > 700 ? '…' : ''}
+                            {previewText(row.content)}
                         </p>
                         <div className="ms-row-actions">
                             <button
