@@ -6,6 +6,7 @@ import { pendingApprovals, t } from './shell';
 import type { Lang } from './shell';
 import { DOCS, GRADES as UNITS } from './maktabaData';
 import { sortGrades } from './grades';
+import { DbError, ApprovalRow, decideApproval, listApprovals, readSession } from './db';
 
 /* ——— أجزاء مشتركة ——— */
 
@@ -302,6 +303,109 @@ export function EducationStudio({ lang }: { lang: Lang }) {
     );
 }
 
+
+/* ——— الملفات الجاهزة من شغل الموظفين الحقيقي ——— */
+
+function RealApprovals({ ar }: { ar: boolean }) {
+    const signedIn = Boolean(readSession());
+    const [rows, setRows] = useState<ApprovalRow[]>([]);
+    const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+    const [note, setNote] = useState('');
+    const [busy, setBusy] = useState('');
+
+    const load = () => {
+        if (!signedIn) return;
+        setState('loading');
+        listApprovals('pending')
+            .then((list) => {
+                setRows(list);
+                setState('ready');
+            })
+            .catch((problem) => {
+                setNote(problem instanceof DbError ? problem.message : 'مش قادر أقرا القاعدة.');
+                setState('error');
+            });
+    };
+
+    React.useEffect(load, [signedIn]);
+
+    const decide = async (row: ApprovalRow, verdict: 'approved' | 'rejected') => {
+        setBusy(row.id);
+        try {
+            await decideApproval(row.id, verdict, row.job_id);
+            setRows((prev) => prev.filter((item) => item.id !== row.id));
+            setNote(verdict === 'approved' ? 'اتسجلت موافقتك، والملف بقى معتمد.' : 'اتسجل رفضك، والموظف هيعيد الشغل.');
+        } catch (problem) {
+            setNote(problem instanceof DbError ? problem.message : 'القرار ماتسجلش.');
+        } finally {
+            setBusy('');
+        }
+    };
+
+    if (!signedIn) {
+        return (
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{ar ? 'ملفات الموظفين الجاهزة' : 'Employee files ready for you'}</h2>
+                </div>
+                <p className="ms-note">
+                    {ar
+                        ? 'سجّل الدخول بحسابك في صفحة الطلاب عشان تشوف الملفات اللي الموظفين خلصوها فعلًا. مفيش ملف بيظهر هنا غير لما يبقى موجود في القاعدة.'
+                        : 'Sign in with your account on the students page to see files employees actually finished. Nothing appears here unless it exists in the database.'}
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <section className="ms-card">
+            <div className="ms-card-head">
+                <h2>{ar ? 'ملفات الموظفين الجاهزة' : 'Employee files ready for you'}</h2>
+                <button type="button" className="ms-btn ms-btn-ghost" onClick={load} disabled={state === 'loading'}>
+                    {ar ? 'حدّث' : 'Refresh'}
+                </button>
+            </div>
+            {note ? <p className="ms-note">{note}</p> : null}
+            {state === 'loading' ? <p className="ms-note">{ar ? 'بقرا من القاعدة…' : 'Reading from the database…'}</p> : null}
+            {state === 'ready' && !rows.length ? (
+                <p className="ms-note">{ar ? 'مفيش ملف مستني موافقتك دلوقتي.' : 'No file is waiting for your approval right now.'}</p>
+            ) : null}
+            {rows.map((row) => (
+                <article className="ms-approval-card" key={row.id}>
+                    <div className="ms-approval-body">
+                        <div className="ms-approval-top">
+                            <span className="ms-approval-who">{row.request || (ar ? 'طلب من غير عنوان' : 'Untitled request')}</span>
+                            <span className="ms-kind">{new Date(row.created_at).toLocaleString('ar-EG')}</span>
+                        </div>
+                        <p className="ms-approval-detail">
+                            {(row.content || '').slice(0, 700)}
+                            {(row.content || '').length > 700 ? '…' : ''}
+                        </p>
+                        <div className="ms-row-actions">
+                            <button
+                                type="button"
+                                className="ms-btn ms-btn-primary"
+                                disabled={busy === row.id}
+                                onClick={() => void decide(row, 'approved')}
+                            >
+                                {ar ? 'وافق على الملف' : 'Approve'}
+                            </button>
+                            <button
+                                type="button"
+                                className="ms-btn ms-btn-ghost"
+                                disabled={busy === row.id}
+                                onClick={() => void decide(row, 'rejected')}
+                            >
+                                {ar ? 'ارفض' : 'Reject'}
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            ))}
+        </section>
+    );
+}
+
 /* ——— مركز الموافقات ——— */
 
 type Decisions = { approved: string[]; rejected: string[] };
@@ -366,6 +470,8 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
                     </button>
                 ))}
             </div>
+
+            <RealApprovals ar={ar} />
 
             <div className="ms-grid ms-grid-approvals">
                 <section className="ms-card">

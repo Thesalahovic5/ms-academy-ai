@@ -221,3 +221,47 @@ export async function startJob(functionBase: string, jobId: string): Promise<voi
     });
     if (!response.ok) throw await failure(response);
 }
+
+/* ——— مركز الموافقات: الملفات الجاهزة من الشغل الحقيقي ——— */
+
+export type ApprovalRow = {
+    id: string;
+    job_id: string;
+    output_id: string | null;
+    status: 'pending' | 'approved' | 'rejected';
+    created_at: string;
+    request: string;
+    content: string;
+};
+
+export async function listApprovals(status: 'pending' | 'approved' | 'rejected' = 'pending'): Promise<ApprovalRow[]> {
+    const rows = await rest<any[]>(
+        `approvals?status=eq.${status}&select=id,job_id,output_id,status,created_at,outputs(content),jobs(request)&order=created_at.desc&limit=30`,
+    );
+    return rows.map((row) => {
+        const output = Array.isArray(row.outputs) ? row.outputs[0] : row.outputs;
+        const job = Array.isArray(row.jobs) ? row.jobs[0] : row.jobs;
+        return {
+            id: row.id,
+            job_id: row.job_id,
+            output_id: row.output_id,
+            status: row.status,
+            created_at: row.created_at,
+            request: String(job?.request || ''),
+            content: String(output?.content || ''),
+        };
+    });
+}
+
+export async function decideApproval(id: string, verdict: 'approved' | 'rejected', jobId: string, note = ''): Promise<void> {
+    await rest(`approvals?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: verdict, decided_at: new Date().toISOString(), note }),
+    });
+    await rest(`jobs?id=eq.${encodeURIComponent(jobId)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: verdict }),
+    });
+}
