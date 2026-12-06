@@ -422,3 +422,46 @@ export async function attendanceSince(date: string): Promise<{ status: string; s
 export async function jobStatuses(): Promise<{ status: string }[]> {
     return rest('jobs?select=status&limit=1000');
 }
+
+/* ——— تفاصيل الطالب: حضوره ورسومه (اللي هو دخلها بنفسه) ——— */
+
+export async function attendanceFor(studentId: string): Promise<AttendanceRow[]> {
+    return rest<AttendanceRow[]>(`attendance?student_id=eq.${encodeURIComponent(studentId)}&select=*&order=session_date.desc&limit=200`);
+}
+
+export type FeeRow = {
+    id: string;
+    student_id: string;
+    amount: number;
+    currency: string;
+    due_date: string | null;
+    note: string | null;
+    status: 'due' | 'paid';
+    confirmed_at: string | null;
+    created_at: string;
+};
+
+export async function listFees(studentId: string): Promise<FeeRow[]> {
+    return rest<FeeRow[]>(`student_fees?student_id=eq.${encodeURIComponent(studentId)}&select=*&order=created_at.desc`);
+}
+
+export async function addFee(studentId: string, amount: number, dueDate: string, note: string): Promise<void> {
+    await rest('student_fees', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ student_id: studentId, amount, due_date: dueDate || null, note: note || null }),
+    });
+}
+
+/* التحصيل بيتسجل بس لما هو يأكده بنفسه. */
+export async function confirmFee(id: string): Promise<void> {
+    await rest(`student_fees?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: 'paid', confirmed_at: new Date().toISOString() }),
+    });
+}
+
+export async function deleteFee(id: string): Promise<void> {
+    await rest(`student_fees?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}

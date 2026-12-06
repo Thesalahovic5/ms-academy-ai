@@ -19,6 +19,7 @@ import {
     signOut,
 } from './db';
 import { Lang } from './shell';
+import { StudentDetail } from './studentdetail';
 
 const EMPTY: StudentInput = { full_name: '', grade: '', parent_name: '', parent_phone: '', group_name: '', notes: '' };
 
@@ -52,6 +53,7 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
     const [att, setAtt] = useState<Record<string, AttendanceRow['status']>>({});
     const [attNote, setAttNote] = useState('');
     const [showForm, setShowForm] = useState(false);
+    const [detail, setDetail] = useState<Student | null>(null);
 
     const load = async () => {
         setBusy(true);
@@ -184,6 +186,8 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
             setAttNote(explain(problem, ar));
         }
     };
+
+    if (detail) return <StudentDetail student={detail} ar={ar} onBack={() => setDetail(null)} />;
 
     const active = (rows || []).filter((row) => row.status !== 'archived');
     const archived = (rows || []).filter((row) => row.status === 'archived');
@@ -392,6 +396,9 @@ export function StudentsScreen({ lang }: { lang: Lang }) {
                                             (ar ? 'مفيش بيانات إضافية' : 'no extra details')}
                                     </span>
                                 </span>
+                                <button type="button" className="ms-btn ms-btn-ghost" onClick={() => setDetail(student)}>
+                                    {ar ? 'تفاصيل' : 'Details'}
+                                </button>
                                 <button type="button" className="ms-btn ms-btn-ghost" disabled={busy} onClick={() => archive(student)}>
                                     {ar ? 'أرشف' : 'Archive'}
                                 </button>
