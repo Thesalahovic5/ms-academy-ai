@@ -1018,3 +1018,13 @@ body { background: #060b1c; }
 .ms-a4 .card { border: 2px dashed #1d3f8f; border-radius: 10px; padding: 10px; text-align: center; }
 .ms-a4 .card .w { display: block; font-size: 18px; font-weight: 800; }
 .ms-a4 .card .m { display: block; font-size: 14px; color: #1d3f8f; margin-top: 5px; }
+
+/* بنك الأسئلة */
+.ms-bank-list { display: grid; gap: 10px; }
+.ms-bank-item { border: 1px solid var(--ms-line); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, 0.02); }
+.ms-bank-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.ms-bank-unit { font-size: 10.5px; color: var(--ms-ink-2); }
+.ms-bank-q { margin: 0 0 6px; font-size: 13.5px; line-height: 1.7; }
+.ms-bank-o { margin: 0 0 6px; font-size: 12px; color: var(--ms-ink-2); }
+.ms-bank-a { margin: 0; font-size: 12.5px; color: #7ef0c0; }
+.ms-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--ms-line); background: rgba(255, 255, 255, 0.03); color: inherit; font-family: inherit; font-size: 13px; margin-bottom: 10px; }
