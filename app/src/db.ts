@@ -1,4 +1,4 @@
-import { examHtml, parseExam } from './examdoc';
+import { docHtml, examHtml, parseExam } from './examdoc';
 /* اتصال البرنامج بقاعدة بياناته الحقيقية (Supabase).
    المفتاح اللي هنا هو الـpublishable، آمن في المتصفح.
    الحماية الحقيقية في القاعدة نفسها: كل صف مربوط بصاحب الحساب (auth.uid)
@@ -120,11 +120,7 @@ async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
     if (!response.ok) throw await failure(response);
     if (response.status === 204) return undefined as unknown as T;
-    /* PostgREST بيرجع 201 بجسم فاضي مع return=minimal — من غير السطر ده
-       الـjson() بيرمي غلط بعد ما الصف يكون اتكتب فعلًا. */
-    const text = await response.text();
-    if (!text) return undefined as unknown as T;
-    return JSON.parse(text) as T;
+    return (await response.json()) as T;
 }
 
 export type Student = {
@@ -286,7 +282,7 @@ async function queueDelivery(jobId: string): Promise<void> {
               { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false) },
               { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true) },
           ]
-        : [{ file_name: `work-${jobId.slice(0, 8)}.md`, mime: 'text/markdown', content: text }];
+        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text) }];
     await rest('deliveries', {
         method: 'POST',
         headers: { prefer: 'return=minimal' },

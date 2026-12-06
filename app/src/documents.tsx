@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { DbError, DocRow, DeliveryRow, listDeliveries, listFinalDocs, readSession } from './db';
-import { examHtml, parseExam } from './examdoc';
+import { docHtml, examHtml, parseExam } from './examdoc';
 import { Lang } from './shell';
 import { Link } from '@instinct/files';
 
@@ -112,7 +112,7 @@ export function DocumentsScreen({ lang }: { lang: Lang }) {
                                                 </button>
                                             </>
                                         ) : (
-                                            <button type="button" className="ms-btn ms-btn-ghost" onClick={() => save(`work-${doc.job_id.slice(0, 8)}.md`, doc.content, 'text/markdown;charset=utf-8')}>
+                                            <button type="button" className="ms-btn ms-btn-ghost" onClick={() => save(`work-${doc.job_id.slice(0, 8)}.html`, docHtml('', doc.content), 'text/html;charset=utf-8')}>
                                                 {ar ? 'نزّل الملف' : 'Download'}
                                             </button>
                                         )}

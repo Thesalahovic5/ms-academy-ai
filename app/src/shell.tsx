@@ -6,7 +6,7 @@ import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
 import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
-import { examHtml, parseExam } from './examdoc';
+import { docHtml, examHtml, parseExam } from './examdoc';
 import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, startJob } from './db';
 
 /* ——— اللغة ——— */
@@ -1096,7 +1096,7 @@ export async function submitJobLive(
                     output: exam
                         ? { name: `${exam.title} - Student.html`, format: 'html', text: examHtml(exam, false) }
                         : text
-                          ? { name: `شغل-${employeeLabel(jobId)}.md`, format: 'text', text }
+                          ? { name: `شغل-${employeeLabel(jobId)}.html`, format: 'html', text: docHtml('', text) }
                           : undefined,
                     teacher: exam ? { name: `${exam.title} - Teacher.html`, format: 'html', text: examHtml(exam, true) } : undefined,
                     delivery: text ? 'ready' : 'none',
