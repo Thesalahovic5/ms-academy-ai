@@ -308,7 +308,7 @@ export function docHtml(title: string, markdown: string): string {
     /* اسم الملف: أول عنوان حقيقي، مش عنوان إداري ومش عنوان فاضي. */
     const headings = [...String(markdown || '').matchAll(/^#{1,6}\s+(.*)$/gm)]
         .map((m) => m[1].replace(/[*_`$]/g, '').trim())
-        .filter((t) => t && !ADMIN_HEAD.test(t) && !/^(Exercise|Unit|Lesson|تمرين|تدريب|وحدة)\b/i.test(t));
+        .filter((t) => t && !ADMIN_HEAD.test(t) && !MODEL_BRAND.test(t) && !/^(Exercise|Unit|Lesson|تمرين|تدريب|وحدة)\b/i.test(t));
     const docTitle = (title || headings[0] || '').replace(/\s+/g, ' ').trim();
     const name = docTitle || 'Document';
     /* مقدمة الموظف للمالك: بنشيلها قبل أي حاجة. */
