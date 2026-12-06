@@ -79,6 +79,7 @@ alter table public.approvals enable row level security;
 -- الصلاحيات: RLS لوحدها مش كفاية، من غير grants أي قراءة أو كتابة بترجع
 -- 403 permission denied for table (نفس السبب اللي ظهر في schema-phase1.sql).
 grant usage on schema public to anon, authenticated;
+grant usage, select on all sequences in schema public to authenticated, service_role;
 grant select, insert, update, delete on public.jobs to service_role;
 grant select, insert, update, delete on public.tasks to service_role;
 grant select, insert, update, delete on public.outputs to service_role;
