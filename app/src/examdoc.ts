@@ -116,6 +116,9 @@ const ARROW: Record<string, string> = {
 const OWNER_TALK = /(صيغة التسليم|هل نكتفي|هل نقوم|جاهز للطباعة|توزيعه على الطلاب|هل نعتمد|يا فندم|ما يحتاج قرارك|قرارك|هل تفضل|هل تود|هل ترغب|هل تريد|هل تحب|الاعتماد النهائي|العلامة التجارية|Branding|للنشر|قبل الطباعة|هل يتم اعتماد)/;
 
 /* مكان الفراغ بيتحول لعلامة مؤقتة الأول عشان قواعد التقيل والمايل مياكلوهوش. */
+/* أي بلوك بيسأل المالك (تصحيح؟ تصميم؟ تسليم؟ لوجو؟) بيتقطع عنده الورقة. */
+const ASK = /(هل\s|نعتمد|نتركها|التصحيح|التصميم والهوية|Branding|صيغة التسليم|جاهز للطباعة|شعار الشركة|لوجو)/;
+
 const BLANK = '\u0001';
 
 /* عناوين الموظف الإدارية: مالهاش لازمة على الورقة، لا في النص ولا كعنوان للملف. */
@@ -322,8 +325,17 @@ export function docHtml(title: string, markdown: string): string {
     /* بنقطع الورقة عند أول سؤال للمالك، سواء كان فقرة أو بند في قائمة. */
     const talkAt = kept.findIndex((b) => (b.kind === 'list' ? OWNER_TALK.test(b.items[0].lines.join(' ')) : b.kind !== 'table' && b.kind !== 'hr' && OWNER_TALK.test(b.text)));
     const content = talkAt >= 0 ? kept.slice(0, talkAt) : kept;
-    const firstHead = content.findIndex((b) => b.kind === 'h');
-    const body = firstHead > 0 ? content.filter((b, idx) => idx >= firstHead || b.kind === 'h' || b.kind === 'table') : content;
+    const textOf = (b: Block) =>
+        b.kind === 'list' ? b.items.map((it) => it.lines.join(' ')).join(' ') : b.kind === 'table' || b.kind === 'hr' ? '' : b.text;
+    /* سؤال للمالك = كلمة من ASK ومعاها علامة استفهام، عشان عنوان زي "التصحيح" ميتقطعش. */
+    const askAt = content.findIndex((b, idx) => {
+        if (idx === 0 || b.kind === 'table' || b.kind === 'hr') return false;
+        const t = textOf(b);
+        return ASK.test(t) && /[؟?]/.test(t);
+    });
+    const trimmed = askAt > 0 ? content.slice(0, askAt) : content;
+    const firstHead = trimmed.findIndex((b) => b.kind === 'h');
+    const body = firstHead > 0 ? trimmed.filter((b, idx) => idx >= firstHead || b.kind === 'h' || b.kind === 'table') : trimmed;
 
     const plainName = name.replace(/\s+/g, ' ').toLowerCase();
     const bodyHead = body.findIndex((b) => b.kind === 'h');
