@@ -1,0 +1,1434 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { FileButton, Link, useFileContext, useLocalState, useWakeAgent } from '@instinct/files';
+import { ASK_KIND_AR, Employee, employeeById, employees, waitingOn } from './employees';
+import { Avatar } from './avatar';
+import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
+import { VOICE } from './voice';
+import { DOCS } from './maktabaData';
+import ownerPhoto from './photos/owner.jpg';
+import { DbError, createJob, finalOutput, readJob, startJob } from './db';
+
+/* ——— اللغة ——— */
+export type Lang = 'ar' | 'en';
+
+const T: Record<string, { ar: string; en: string }> = {
+    brand: { ar: 'إم إس أكاديمي', en: 'MS ACADEMY' },
+    brandSub: { ar: 'شركة تعليمية بالذكاء الاصطناعي', en: 'The AI education company' },
+    slogan: { ar: 'علّم أحسن. اصنع أذكى. اوصل أبعد.', en: 'Teach better. Create smarter. Lead further.' },
+    owner: { ar: 'مستر محمد صلاح', en: 'Mr Mohamed Salah' },
+    ownerRole: { ar: 'المالك والمدير التنفيذي', en: 'Owner & CEO' },
+    dashboard: { ar: 'الرئيسية', en: 'Dashboard' },
+    team: { ar: 'الموظفين', en: 'AI Employees' },
+    library: { ar: 'المكتبة', en: 'Knowledge Library' },
+    exams: { ar: 'مصنع الامتحانات', en: 'Exam Factory' },
+    approvals: { ar: 'مركز الموافقات', en: 'Approval Center' },
+    search: { ar: 'دوّر على موظف أو شاشة', en: 'Search an employee or a screen' },
+    welcome: { ar: 'أهلاً يا مستر محمد', en: 'Welcome back, Mr Mohamed' },
+    welcomeSub: {
+        ar: 'شركتك شغالة على شغلك. اختار موظف، اكتب طلبه، وهو بيوصلك على واتساب.',
+        en: 'Your company is working on your work. Pick an employee, write the request, it reaches you on WhatsApp.',
+    },
+    statsEmployees: { ar: 'موظفين', en: 'Employees' },
+    statsWaiting: { ar: 'مستنيين حاجة منك', en: 'Waiting on you' },
+    statsDocs: { ar: 'ملف في المكتبة', en: 'Library files' },
+    statsSent: { ar: 'طلبات بعتها', en: 'Requests sent' },
+    teamTitle: { ar: 'فريق الشركة', en: 'Our team' },
+    teamSub: { ar: '12 موظف متخصص شغالين معاك', en: '12 specialists working with you' },
+    viewAll: { ar: 'شوف الكل', en: 'View all' },
+    quickAccess: { ar: 'دخول سريع', en: 'Quick access' },
+    quickSub: { ar: 'الشاشات اللي جاهزة دلوقتي', en: 'The screens that are live now' },
+    activity: { ar: 'آخر اللي حصل', en: 'Recent activity' },
+    activityEmpty: { ar: 'لسه مفيش طلبات من الجهاز ده.', en: 'No requests from this device yet.' },
+    assistant: { ar: 'المساعد', en: 'AI Assistant' },
+    assistantHello: {
+        ar: 'اكتب طلبك هنا وهيوصلني على واتساب، وأنا أرجّعلك الشغل.',
+        en: 'Write your request here and it reaches me on WhatsApp; I send the work back.',
+    },
+    assistantPlaceholder: { ar: 'اكتب طلبك…', en: 'Type your request…' },
+    assistantSend: { ar: 'ابعت', en: 'Send' },
+    assistantSent: { ar: 'الطلب وصل.', en: 'Request received.' },
+    approvalTitle: { ar: 'مركز الموافقات', en: 'Approval center' },
+    approvalEmpty: { ar: 'مفيش حاجة مستنية موافقة.', en: 'Nothing waiting for approval.' },
+    review: { ar: 'راجع', en: 'Review' },
+    reject: { ar: 'ارفض', en: 'Reject' },
+    statusWaiting: { ar: 'مستني حاجة منك', en: 'Waiting on you' },
+    statusReady: { ar: 'جاهز يشتغل', en: 'Ready' },
+    chartTitle: { ar: 'حالة الشغل النهاردة', en: 'Work status today' },
+    chartNote: {
+        ar: 'الأرقام دي من شغل الموظفين الحقيقي، مش رسوم بيانية فاضية.',
+        en: 'These numbers come from real employee work, not an empty chart.',
+    },
+    upcoming: { ar: 'مستني منك', en: 'Waiting on you' },
+    trophy: { ar: 'التميز في التعليم', en: 'Excellence in education' },
+    soon: { ar: 'الشاشة دي في الخطة', en: 'This screen is planned' },
+    soonBody: {
+        ar: 'المشروع بيتبني مرحلة مرحلة. الشاشة دي هتتبني في مرحلة جاية، ومش هتلاقي فيها أرقام ولا شغل وهمي قبل كده.',
+        en: 'The platform is built phase by phase. This screen comes in a later phase, and it will never show invented numbers before it exists.',
+    },
+    back: { ar: 'رجوع', en: 'Back' },
+    truth: {
+        ar: 'البرنامج مابيفكرش لوحده: الشغل بيمشي عليّا أنا على واتساب، والبرنامج بيجهّز ويحفظ ويعرض.',
+        en: 'The app does not think on its own: the work runs through me on WhatsApp; the app prepares, stores and shows.',
+    },
+};
+
+export function t(lang: Lang, key: keyof typeof T | string): string {
+    const row = T[key as string];
+    return row ? row[lang] : String(key);
+}
+
+type NavItem = { to: string; key: string; icon: string; badge?: number; soon?: boolean };
+
+function navItems(lang: Lang, pending: number): NavItem[] {
+    return [
+        { to: '/', key: 'dashboard', icon: 'grid' },
+        { to: '/director', key: 'director', icon: 'star' },
+        { to: '/employees', key: 'team', icon: 'users', badge: employees.length },
+        { to: '/approvals', key: 'approvals', icon: 'check', badge: pending },
+        { to: '/library', key: 'exams', icon: 'file' },
+        { to: '/maktaba', key: 'maktaba', icon: 'book' },
+        { to: '/tahdir', key: 'tahdir', icon: 'check' },
+        { to: '/finance', key: 'finance', icon: 'chart' },
+        { to: '/schedule', key: 'schedulePage', icon: 'calendar' },
+        { to: '/studio', key: 'education', icon: 'book' },
+        { to: '/soon/grammar-lab', key: 'grammar', icon: 'lab', soon: true },
+        { to: '/soon/vocabulary', key: 'vocab', icon: 'abc', soon: true },
+        { to: '/soon/creative', key: 'creative', icon: 'palette', soon: true },
+        { to: '/soon/video', key: 'video', icon: 'play', soon: true },
+        { to: '/students', key: 'students', icon: 'user' },
+        { to: '/soon/analytics', key: 'analytics', icon: 'chart', soon: true },
+        { to: '/soon/marketing', key: 'marketing', icon: 'mega', soon: true },
+    ];
+}
+
+const EXTRA: Record<string, { ar: string; en: string }> = {
+    director: { ar: 'المدير الأكاديمي', en: 'Academic Director' },
+    education: { ar: 'استوديو التعليم', en: 'Education Studio' },
+    maktaba: { ar: 'مكتبتي', en: 'My library' },
+    tahdir: { ar: 'تحضير وبطاقات', en: 'Preparation' },
+    grammar: { ar: 'مختبر القواعد', en: 'Grammar Laboratory' },
+    vocab: { ar: 'مركز المفردات', en: 'Vocabulary Center' },
+    creative: { ar: 'استوديو التصميم', en: 'Creative Studio' },
+    video: { ar: 'استوديو الفيديو', en: 'Video Studio' },
+    students: { ar: 'إدارة الطلاب', en: 'Student Management' },
+    analytics: { ar: 'تحليلات الأداء', en: 'Performance Analytics' },
+    marketing: { ar: 'التسويق', en: 'Marketing' },
+    finance: { ar: 'مالية الشركة', en: 'Company finance' },
+    schedulePage: { ar: 'جدول الشركة', en: 'Company schedule' },
+};
+
+function label(lang: Lang, key: string): string {
+    const row = T[key] || EXTRA[key];
+    return row ? row[lang] : key;
+}
+
+/* ——— أيقونات بسيطة بالـ SVG ——— */
+function Icon({ name }: { name: string }) {
+    const paths: Record<string, string> = {
+        grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+        users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87',
+        check: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+        file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+        book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
+        lab: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3',
+        abc: 'M3 18l4-10 4 10M4.5 14h5M15 18V8h3a3 3 0 0 1 0 6h-3',
+        palette: 'M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4 6 6 0 0 0-6-6z',
+        play: 'M23 7l-7 5 7 5zM14 5H3a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z',
+        user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+        chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+        mega: 'M3 11l18-8v18l-18-8zM7 12v7a2 2 0 0 0 4 0',
+        bell: 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+        star: 'M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z',
+        send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+        calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+        globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z',
+    };
+    return (
+        <svg className="ms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={paths[name] || paths.grid} />
+        </svg>
+    );
+}
+
+function Logo() {
+    return (
+        <svg className="ms-logo" viewBox="0 0 48 48" aria-hidden="true">
+            <defs>
+                <linearGradient id="msLogo" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stopColor="#38bdf8" />
+                    <stop offset="1" stopColor="#7c5cff" />
+                </linearGradient>
+            </defs>
+            <path d="M24 5 44 14 24 23 4 14z" fill="url(#msLogo)" />
+            <path d="M11 19v9c0 4 6 7 13 7s13-3 13-7v-9l-13 6z" fill="#0b1229" stroke="url(#msLogo)" strokeWidth="2" />
+            <path d="M24 26v14M18 40h12" stroke="url(#msLogo)" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+/* ——— البيانات الحقيقية ——— */
+export function pendingApprovals() {
+    return employees
+        .map((employee) => {
+            const message = employee.messages[employee.messages.length - 1];
+            return message && message.ask && message.ask.kind === 'approval' ? { employee, message } : null;
+        })
+        .filter(Boolean) as { employee: Employee; message: any }[];
+}
+
+export function useLang() {
+    const [stored, setStored] = useLocalState('ms-lang.v1', 'ar' as Lang);
+    const lang: Lang = stored === 'en' ? 'en' : 'ar';
+    const ready = Boolean(stored);
+    return { lang, setLang: (next: Lang) => ready && setStored(next) };
+}
+
+export function Shell({ children, lang, setLang, pending }: { children: React.ReactNode; lang: Lang; setLang: (next: Lang) => void; pending: number }) {
+    const items = navItems(lang, pending);
+    const [query, setQuery] = useState('');
+    const hits = useMemo(() => {
+        const q = query.trim();
+        if (!q) return [];
+        return employees
+            .filter((employee) => `${employee.name} ${employee.duty}`.toLowerCase().includes(q.toLowerCase()))
+            .slice(0, 5);
+    }, [query]);
+
+    return (
+        <div className={`ms-app${lang === 'en' ? ' ms-ltr' : ''}`} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+            <aside className="ms-side">
+                <Link to="/" className="ms-brand">
+                    <Logo />
+                    <span className="ms-brand-text">
+                        <span className="ms-brand-name">{t(lang, 'brand')}</span>
+                        <span className="ms-brand-sub">{t(lang, 'brandSub')}</span>
+                    </span>
+                </Link>
+                <nav className="ms-nav">
+                    {items.map((item) => (
+                        <Link key={item.to} to={item.to} className={`ms-nav-item${item.soon ? ' is-soon' : ''}`}>
+                            <Icon name={item.icon} />
+                            <span className="ms-nav-label">{label(lang, item.key)}</span>
+                            {item.badge ? <span className="ms-badge">{item.badge}</span> : null}
+                            {item.soon ? <span className="ms-soon">قريب</span> : null}
+                        </Link>
+                    ))}
+                </nav>
+                <div className="ms-owner">
+                    <img className="ms-owner-photo" src={ownerPhoto} alt={t(lang, 'owner')} />
+                    <span className="ms-owner-text">
+                        <span className="ms-owner-name">{t(lang, 'owner')}</span>
+                        <span className="ms-owner-role">{t(lang, 'ownerRole')}</span>
+                    </span>
+                </div>
+            </aside>
+
+            <div className="ms-main">
+                <header className="ms-top">
+                    <div className="ms-search">
+                        <input
+                            className="ms-search-input"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder={t(lang, 'search')}
+                            aria-label={t(lang, 'search')}
+                        />
+                        {hits.length ? (
+                            <ul className="ms-hits">
+                                {hits.map((employee) => (
+                                    <li key={employee.id}>
+                                        <Link to={`/emp/${employee.id}`} onClick={() => setQuery('')}>
+                                            <b>{employee.name}</b>
+                                            <span>{employee.duty}</span>
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
+                    </div>
+                    <div className="ms-top-actions">
+                        <button type="button" className="ms-icon-btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label="language">
+                            <Icon name="globe" />
+                            <span>{lang === 'ar' ? 'EN' : 'ع'}</span>
+                        </button>
+                        <Link to="/approvals" className="ms-icon-btn" aria-label={t(lang, 'approvals')}>
+                            <Icon name="bell" />
+                            {pending ? <span className="ms-badge ms-badge-top">{pending}</span> : null}
+                        </Link>
+                    </div>
+                </header>
+                <nav className="ms-mobile-nav">
+                    {items.slice(0, 5).map((item) => (
+                        <Link key={item.to} to={item.to} className="ms-mobile-item">
+                            <Icon name={item.icon} />
+                            <span>{label(lang, item.key)}</span>
+                        </Link>
+                    ))}
+                </nav>
+                <main className="ms-content">{children}</main>
+                <footer className="ms-foot">
+                    <span>{t(lang, 'truth')}</span>
+                    <span className="ms-foot-brand">
+                        {t(lang, 'owner')} · <bdi>01555537241</bdi>
+                    </span>
+                </footer>
+            </div>
+        </div>
+    );
+}
+
+function Stat({ value, labelText, tone }: { value: string; labelText: string; tone: string }) {
+    return (
+        <div className={`ms-stat ms-tone-${tone}`}>
+            <span className="ms-stat-value">{value}</span>
+            <span className="ms-stat-label">{labelText}</span>
+        </div>
+    );
+}
+
+export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { text: string; at: string }[]> }) {
+    const waiting = employees.filter((employee) => waitingOn(employee));
+    const approvals = pendingApprovals();
+    const sent = Object.values(log || {}).reduce((total, rows) => total + (rows ? rows.length : 0), 0);
+    const ready = employees.length - waiting.length;
+
+    return (
+        <div className="ms-page">
+            <section className="ms-hero">
+                <div className="ms-hero-text">
+                    <h1 className="ms-hero-title">{t(lang, 'welcome')}</h1>
+                    <p className="ms-hero-sub">{t(lang, 'welcomeSub')}</p>
+                    <p className="ms-hero-slogan">{t(lang, 'slogan')}</p>
+                    <p className="ms-hero-owner">{t(lang, 'owner')} · <bdi>01555537241</bdi></p>
+                </div>
+                <img className="ms-hero-photo" src={ownerPhoto} alt={t(lang, 'owner')} />
+            </section>
+
+            <section className="ms-stats">
+                <Stat value={String(employees.length)} labelText={t(lang, 'statsEmployees')} tone="blue" />
+                <Stat value={String(waiting.length)} labelText={t(lang, 'statsWaiting')} tone="amber" />
+                <Stat value={String(DOCS.length)} labelText={t(lang, 'statsDocs')} tone="cyan" />
+                <Stat value={String(sent)} labelText={t(lang, 'statsSent')} tone="violet" />
+            </section>
+
+            <div className="ms-grid">
+                <section className="ms-card ms-card-team">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'teamTitle')}</h2>
+                        <Link to="/employees" className="ms-link">{t(lang, 'viewAll')}</Link>
+                    </div>
+                    <p className="ms-card-sub">{t(lang, 'teamSub')}</p>
+                    <div className="ms-team">
+                        {employees.map((employee) => (
+                            <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person">
+                                <Avatar employee={employee} waiting={waitingOn(employee)} />
+                                <span className="ms-person-name">{employee.name}</span>
+                                <span className="ms-person-duty">{employee.duty}</span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+
+                <section className="ms-card ms-card-assistant">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'assistant')}</h2>
+                        <span className="ms-live">{lang === 'ar' ? 'شغال' : 'live'}</span>
+                    </div>
+                    <p className="ms-assistant-hello">{t(lang, 'assistantHello')}</p>
+                    <AssistantBox lang={lang} />
+                </section>
+
+                <section className="ms-card ms-card-chart">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'chartTitle')}</h2>
+                    </div>
+                    <div className="ms-bars">
+                        <div className="ms-bar-row">
+                            <span className="ms-bar-label">{t(lang, 'statusWaiting')}</span>
+                            <span className="ms-bar">
+                                <span className="ms-bar-fill is-amber" style={{ width: `${(waiting.length / employees.length) * 100}%` }} />
+                            </span>
+                            <span className="ms-bar-value">{waiting.length}</span>
+                        </div>
+                        <div className="ms-bar-row">
+                            <span className="ms-bar-label">{t(lang, 'statusReady')}</span>
+                            <span className="ms-bar">
+                                <span className="ms-bar-fill is-cyan" style={{ width: `${(ready / employees.length) * 100}%` }} />
+                            </span>
+                            <span className="ms-bar-value">{ready}</span>
+                        </div>
+                    </div>
+                    <p className="ms-note">{t(lang, 'chartNote')}</p>
+                </section>
+
+                <section className="ms-card ms-card-approvals">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'approvalTitle')}</h2>
+                        <Link to="/approvals" className="ms-link">{t(lang, 'viewAll')}</Link>
+                    </div>
+                    {approvals.length ? (
+                        approvals.slice(0, 2).map(({ employee, message }) => (
+                            <div className="ms-approval" key={employee.id}>
+                                <span className="ms-approval-who">{employee.name}</span>
+                                <span className="ms-approval-what">{message.ask.need}</span>
+                                <span className="ms-approval-actions">
+                                    <Link to={`/emp/${employee.id}`} className="ms-btn ms-btn-primary">{t(lang, 'review')}</Link>
+                                </span>
+                            </div>
+                        ))
+                    ) : (
+                        <p className="ms-note">{t(lang, 'approvalEmpty')}</p>
+                    )}
+                </section>
+
+                <section className="ms-card ms-card-quick">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'quickAccess')}</h2>
+                    </div>
+                    <p className="ms-card-sub">{t(lang, 'quickSub')}</p>
+                    <div className="ms-quick">
+                        <Link to="/library" className="ms-quick-tile">
+                            <Icon name="file" />
+                            <span>{label(lang, 'exams')}</span>
+                        </Link>
+                        <Link to="/employees" className="ms-quick-tile">
+                            <Icon name="users" />
+                            <span>{label(lang, 'team')}</span>
+                        </Link>
+                        <Link to="/approvals" className="ms-quick-tile">
+                            <Icon name="check" />
+                            <span>{label(lang, 'approvals')}</span>
+                        </Link>
+                        <Link to="/emp/exams" className="ms-quick-tile">
+                            <Icon name="book" />
+                            <span>{lang === 'ar' ? 'موظف المكتبة' : 'Library employee'}</span>
+                        </Link>
+                    </div>
+                </section>
+
+                <section className="ms-card ms-card-activity">
+                    <div className="ms-card-head">
+                        <h2>{t(lang, 'activity')}</h2>
+                    </div>
+                    <Activity lang={lang} log={log} />
+                </section>
+            </div>
+
+            <section className="ms-trophy">
+                <div>
+                    <p className="ms-trophy-title">{t(lang, 'trophy')}</p>
+                    <p className="ms-trophy-slogan">{t(lang, 'slogan')}</p>
+                </div>
+                <p className="ms-trophy-name">{t(lang, 'owner')}</p>
+            </section>
+        </div>
+    );
+}
+
+function Activity({ lang, log }: { lang: Lang; log: Record<string, { text: string; at: string }[]> }) {
+    const rows = Object.entries(log || {})
+        .flatMap(([id, entries]) => (entries || []).map((entry) => ({ id, ...entry })))
+        .sort((a, b) => (a.at < b.at ? 1 : -1))
+        .slice(0, 5);
+    if (!rows.length) return <p className="ms-note">{t(lang, 'activityEmpty')}</p>;
+    return (
+        <ul className="ms-activity">
+            {rows.map((row) => {
+                const employee = employeeById(row.id);
+                return (
+                    <li key={`${row.id}-${row.at}`}>
+                        <span className="ms-activity-dot" />
+                        <span className="ms-activity-text">
+                            <b>{employee ? employee.name : row.id}</b> · {row.text}
+                        </span>
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
+
+function AssistantBox({ lang }: { lang: Lang }) {
+    const { isOwnerUser } = useFileContext();
+    const wake = useWakeAgent();
+    const [text, setText] = useState('');
+    const examples =
+        lang === 'ar'
+            ? ['اعمل امتحان أولى ثانوي من يونت 1 لـ 3', 'اكتب بوست عن Present Perfect', 'جهّزلي خطة مراجعة نصف المنهج']
+            : ['Make a Sec 1 exam, units 1 to 3', 'Write a Present Perfect post', 'Plan a mid-term revision'];
+
+    const send = () => {
+        const request = text.trim();
+        if (!request) return;
+        void wake.wakeAgent({
+            content: {
+                type: 'owner.request',
+                employee: { id: 'owner', name: 'المالك' },
+                request,
+                summary: `المالك: ${request}`,
+                reply: 'whatsapp',
+                sentAt: new Date().toISOString(),
+            },
+        });
+    };
+
+    return (
+        <div className="ms-assistant">
+            <div className="ms-examples">
+                {examples.map((example) => (
+                    <button key={example} type="button" className="ms-chip" onClick={() => setText(example)}>
+                        {example}
+                    </button>
+                ))}
+            </div>
+            <div className="ms-assistant-input">
+                <input
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    placeholder={t(lang, 'assistantPlaceholder')}
+                    aria-label={t(lang, 'assistantPlaceholder')}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' && isOwnerUser) send();
+                    }}
+                />
+                {isOwnerUser ? (
+                    <FileButton
+                        variant="primary"
+                        compact
+                        states={{
+                            idle: { label: t(lang, 'assistantSend') },
+                            sending: { label: '...' },
+                            sent: { label: t(lang, 'assistantSent'), variant: 'active' },
+                        }}
+                        state={wake.busy ? 'sending' : wake.status === 'accepted' ? 'sent' : 'idle'}
+                        onClick={() => {
+                            if (!wake.busy && wake.status !== 'accepted') send();
+                        }}
+                    />
+                ) : null}
+            </div>
+            {wake.status === 'accepted' ? <p className="ms-note">{t(lang, 'assistantSent')}</p> : null}
+        </div>
+    );
+}
+
+export function EmployeesScreen({ lang }: { lang: Lang }) {
+    const waiting = employees.filter((employee) => waitingOn(employee)).length;
+    return (
+        <div className="ms-page">
+            <header className="ms-page-head">
+                <h1>{t(lang, 'teamTitle')}</h1>
+                <p>{lang === 'ar' ? `${employees.length} موظفين، ${waiting} مستنيين حاجة منك` : `${employees.length} employees, ${waiting} waiting on you`}</p>
+            </header>
+            <div className="ms-team ms-team-full">
+                {employees.map((employee) => {
+                    const latest = employee.messages[employee.messages.length - 1];
+                    return (
+                        <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person ms-person-full">
+                            <Avatar employee={employee} waiting={waitingOn(employee)} />
+                            <span className="ms-person-body">
+                                <span className="ms-person-name">{employee.name}</span>
+                                <span className="ms-person-duty">{employee.duty}</span>
+                                <span className="ms-person-says">{latest.text}</span>
+                            </span>
+                        </Link>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+export function ApprovalsScreen({ lang }: { lang: Lang }) {
+    const [dismissed, setDismissed] = useLocalState('ms-rejected.v1', [] as string[]);
+    const rejected = Array.isArray(dismissed) ? dismissed : [];
+    const rows = pendingApprovals().filter(({ employee }) => !rejected.includes(employee.id));
+    return (
+        <div className="ms-page">
+            <header className="ms-page-head">
+                <h1>{t(lang, 'approvalTitle')}</h1>
+                <p>{rows.length ? (lang === 'ar' ? `${rows.length} مستنية موافقتك` : `${rows.length} waiting for you`) : t(lang, 'approvalEmpty')}</p>
+            </header>
+            {rows.map(({ employee, message }) => (
+                <div className="ms-approval ms-approval-full" key={employee.id}>
+                    <span className="ms-approval-who">{employee.name}</span>
+                    <span className="ms-approval-what">{message.ask.need}</span>
+                    <span className="ms-approval-detail">{message.ask.detail}</span>
+                    <span className="ms-approval-actions">
+                        <Link to={`/emp/${employee.id}`} className="ms-btn ms-btn-primary">{t(lang, 'review')}</Link>
+                        <button type="button" className="ms-btn ms-btn-ghost" onClick={() => setDismissed([...rejected, employee.id])}>
+                            {t(lang, 'reject')}
+                        </button>
+                    </span>
+                </div>
+            ))}
+            {rows.length === 0 ? <p className="ms-note">{t(lang, 'approvalEmpty')}</p> : null}
+        </div>
+    );
+}
+
+export function Soon({ lang, titleKey }: { lang: Lang; titleKey: string }) {
+    return (
+        <div className="ms-page">
+            <header className="ms-page-head">
+                <h1>{label(lang, titleKey)}</h1>
+                <p>{t(lang, 'soon')}</p>
+            </header>
+            <div className="ms-card">
+                <p className="ms-note">{t(lang, 'soonBody')}</p>
+            </div>
+        </div>
+    );
+}
+
+/* ——— مكاتب الموظفين (المرحلة 2) ——— */
+
+export type LogEntry = { text: string; at: string };
+export type LogMap = Record<string, LogEntry[]>;
+
+function Voice({ messageId, text, lang }: { messageId: string; text: string; lang: Lang }) {
+    const [state, setState] = useState<'idle' | 'playing' | 'none'>('idle');
+    const audio = React.useRef<HTMLAudioElement | null>(null);
+
+    const stop = () => {
+        if (audio.current) {
+            audio.current.pause();
+            audio.current = null;
+        }
+        try {
+            window.speechSynthesis?.cancel();
+        } catch (error) {
+            /* nothing playing */
+        }
+        setState('idle');
+    };
+
+    const speak = () => {
+        try {
+            const synth = window.speechSynthesis;
+            if (!synth) {
+                setState('none');
+                return;
+            }
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'ar-EG';
+            utter.rate = 0.98;
+            utter.onend = () => setState('idle');
+            utter.onerror = () => setState('none');
+            setState('playing');
+            synth.speak(utter);
+        } catch (error) {
+            setState('none');
+        }
+    };
+
+    const play = () => {
+        if (state === 'playing') {
+            stop();
+            return;
+        }
+        const src = VOICE[messageId];
+        if (!src) {
+            speak();
+            return;
+        }
+        try {
+            const element = new Audio(src);
+            audio.current = element;
+            element.onended = () => setState('idle');
+            element.onerror = () => {
+                audio.current = null;
+                speak();
+            };
+            const started = element.play();
+            if (started && typeof started.then === 'function') {
+                started.then(() => setState('playing')).catch(() => {
+                    audio.current = null;
+                    speak();
+                });
+            } else {
+                setState('playing');
+            }
+        } catch (error) {
+            speak();
+        }
+    };
+
+    return (
+        <span className="ms-voice">
+            <button type="button" className="ms-btn ms-btn-ghost" onClick={play}>
+                {state === 'playing' ? (lang === 'ar' ? 'وقف الصوت' : 'Stop') : lang === 'ar' ? 'اسمع الرسالة' : 'Play message'}
+            </button>
+            {state === 'none' ? <span className="ms-note">{lang === 'ar' ? 'الصوت مش متاح على الجهاز ده، والكلام مكتوب.' : 'Audio is not available on this device; the text stays.'}</span> : null}
+        </span>
+    );
+}
+
+function Relay({ employee, script, lang }: { employee: Employee; script: string; lang: Lang }) {
+    const { isOwnerUser } = useFileContext();
+    const wake = useWakeAgent();
+    const done = wake.status === 'accepted';
+    if (!isOwnerUser) {
+        return (
+            <a className="ms-btn ms-btn-ghost" href={`https://wa.me/201276485386?text=${encodeURIComponent(script)}`} target="_blank" rel="noreferrer">
+                {lang === 'ar' ? 'ابعتها على واتساب' : 'Send on WhatsApp'}
+            </a>
+        );
+    }
+    return (
+        <button
+            type="button"
+            className="ms-btn ms-btn-ghost"
+            onClick={() => {
+                if (wake.busy || done) return;
+                void wake.wakeAgent({
+                    content: {
+                        type: 'employee.message',
+                        employee: { number: employee.number, id: employee.id, name: employee.name },
+                        message: { id: employee.messages[0].id, script },
+                        reply: 'whatsapp',
+                        sentAt: new Date().toISOString(),
+                    },
+                });
+            }}
+        >
+            {done ? (lang === 'ar' ? 'وصلت' : 'Sent') : wake.busy ? '...' : lang === 'ar' ? 'وصّل الرسالة' : 'Relay'}
+        </button>
+    );
+}
+
+export function Office({ employee, lang, log, add }: { employee: Employee; lang: Lang; log: LogMap; add: (id: string, entry: LogEntry) => void }) {
+    const { isOwnerUser } = useFileContext();
+    const wake = useWakeAgent();
+    const [serviceUrl] = useLocalState('ms-service.v1', '');
+    const [serviceToken] = useLocalState('ms-service-token.v1', '');
+    const [storedQueue, setStoredQueue] = useLocalState('ms-queue.v1', {} as Record<string, JobRow[]>);
+    const [queue, setQueue] = useState<Record<string, JobRow[]>>(
+        storedQueue && typeof storedQueue === 'object' ? (storedQueue as Record<string, JobRow[]>) : {},
+    );
+    useEffect(() => {
+        setStoredQueue(queue);
+    }, [queue]);
+    const [draft, setDraft] = useState('');
+    const [sent, setSent] = useState(false);
+    const entries = (log && log[employee.id]) || [];
+    const waiting = waitingOn(employee);
+
+    const send = () => {
+        const request = draft.trim();
+        if (!request) return;
+        const blocked = privacyBlockedReason(request);
+        if (blocked) {
+            setQueue((prev) => {
+                const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+                const row: JobRow = {
+                    id: `job-${Date.now()}`,
+                    title: request,
+                    at: new Date().toISOString(),
+                    status: 'blocked',
+                    reason: blocked,
+                    delivery: 'none',
+                };
+                return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
+            });
+            setSent(true);
+            setDraft('');
+            return;
+        }
+        const base = serviceBase(serviceUrl);
+        const row: JobRow = {
+            id: `job-${Date.now()}`,
+            title: request,
+            at: new Date().toISOString(),
+            status: base ? 'queued' : 'blocked',
+            reason: base ? undefined : 'مفيش سيرفر متوصل، فالطلب واقف في الطابور ومش هيتنفذ لحد ما السيرفر يشتغل.',
+            delivery: 'none',
+        };
+        setQueue((prev) => {
+            const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+            return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
+        });
+        if (base) {
+            void submitJob(base, serviceToken, employee, request, (next) =>
+                setQueue((prev) => {
+                    const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+                    return { ...prev, [employee.id]: list.map((item) => (item.id === row.id ? { ...item, ...next } : item)) };
+                }),
+            );
+        }
+        setSent(true);
+        add(employee.id, { text: request, at: new Date().toISOString() });
+        setDraft('');
+    };
+
+    return (
+        <div className="ms-page">
+            <header className="ms-office">
+                <Avatar employee={employee} waiting={waiting} large />
+                <span className="ms-office-text">
+                    <h1>{employee.name}</h1>
+                    <p>{employee.duty}</p>
+                    <span className={`ms-status${waiting ? ' is-waiting' : ''}`}>
+                        {waiting ? t(lang, 'statusWaiting') : t(lang, 'statusReady')}
+                    </span>
+                </span>
+                <Link to="/employees" className="ms-btn ms-btn-ghost">
+                    {t(lang, 'back')}
+                </Link>
+            </header>
+
+            <div className="ms-grid ms-grid-office">
+                <section className="ms-card">
+                    <div className="ms-card-head">
+                        <h2>{lang === 'ar' ? 'رسايله ليك' : 'Messages to you'}</h2>
+                    </div>
+                    {employee.messages.map((message) => (
+                        <div className="ms-msg" key={message.id}>
+                            <p className="ms-msg-text">{message.text}</p>
+                            {message.ask ? (
+                                <p className="ms-msg-ask">
+                                    <b>{lang === 'ar' ? 'محتاج منك:' : 'Needs from you:'}</b> {message.ask.need}
+                                    <span className="ms-kind">{ASK_KIND_AR[message.ask.kind]}</span>
+                                </p>
+                            ) : null}
+                            {message.ask && message.ask.detail ? <p className="ms-note">{message.ask.detail}</p> : null}
+                            <div className="ms-msg-actions">
+                                <Voice messageId={message.id} text={message.text} lang={lang} />
+                                <Relay employee={employee} script={message.text} lang={lang} />
+                            </div>
+                        </div>
+                    ))}
+                </section>
+
+                <section className="ms-card">
+                    <div className="ms-card-head">
+                        <h2>{lang === 'ar' ? 'اطلب منه' : 'Ask him'}</h2>
+                    </div>
+                    <div className="ms-examples">
+                        {employee.examples.map((example) => (
+                            <button key={example} type="button" className="ms-chip" onClick={() => setDraft(example)}>
+                                {example}
+                            </button>
+                        ))}
+                    </div>
+                    <textarea
+                        className="ms-textarea"
+                        value={draft}
+                        rows={3}
+                        maxLength={400}
+                        placeholder={employee.examples[0]}
+                        onChange={(event) => setDraft(event.target.value)}
+                    />
+                    {isOwnerUser ? (
+                        <button type="button" className="ms-btn ms-btn-primary" onClick={send} disabled={!draft.trim() || wake.busy}>
+                            {wake.busy ? '...' : sent && wake.status === 'accepted' ? (lang === 'ar' ? 'الطلب وصل' : 'Sent') : lang === 'ar' ? 'ابعت الطلب' : 'Send'}
+                        </button>
+                    ) : null}
+                    <p className="ms-note">
+                        {lang === 'ar' ? 'الطلب بيتسجل في طابور الموظف ده، وهو اللي بينفذه ويخزن الملف هنا.' : 'The request goes into this employee’s queue; he runs it and stores the file here.'}
+                    </p>
+
+                    <div className="ms-card-head">
+                        <h2>{lang === 'ar' ? 'الطلبات اللي بعتها' : 'Requests you sent'}</h2>
+                    </div>
+                    {entries.length ? (
+                        <ul className="ms-activity">
+                            {entries.map((entry) => (
+                                <li key={entry.at}>
+                                    <span className="ms-activity-dot" />
+                                    <span className="ms-activity-text">{entry.text}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="ms-note">{lang === 'ar' ? 'لسه مبعتش طلبات من الجهاز ده.' : 'No requests from this device yet.'}</p>
+                    )}
+                </section>
+            </div>
+
+            <div className="ms-grid ms-grid-office">
+                <section className="ms-card">
+                    <div className="ms-card-head">
+                        <h2>{lang === 'ar' ? 'شغله إيه' : 'What he does'}</h2>
+                    </div>
+                    <ul className="ms-list">
+                        {employee.does.map((item) => (
+                            <li key={item}>{item}</li>
+                        ))}
+                    </ul>
+                </section>
+                <section className="ms-card">
+                    <div className="ms-card-head">
+                        <h2>{lang === 'ar' ? 'محتاج منك إيه' : 'What he needs'}</h2>
+                    </div>
+                    <p className="ms-note">{employee.needs}</p>
+                    {employee.id === 'exams' ? (
+                        <Link to="/library" className="ms-btn ms-btn-primary">
+                            {lang === 'ar' ? 'افتح مصنع الامتحانات' : 'Open the exam factory'}
+                        </Link>
+                    ) : null}
+                    {employee.id === 'money' ? (
+                        <Link to="/finance" className="ms-btn ms-btn-primary">
+                            {lang === 'ar' ? 'افتح مالية الشركة' : 'Open company finance'}
+                        </Link>
+                    ) : null}
+                    {employee.id === 'schedule' ? (
+                        <Link to="/schedule" className="ms-btn ms-btn-primary">
+                            {lang === 'ar' ? 'افتح جدول الشركة' : 'Open the schedule'}
+                        </Link>
+                    ) : null}
+                    {employee.id === 'students' ? (
+                        <Link to="/finance" className="ms-btn ms-btn-ghost">
+                            {lang === 'ar' ? 'شوف المستحق على الطلبة' : 'See what students owe'}
+                        </Link>
+                    ) : null}
+                </section>
+            </div>
+
+            <Tasks employee={employee} lang={lang} queue={queue} setQueue={setQueue} />
+
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{lang === 'ar' ? 'آخر شغل رجع منه' : 'Last work returned'}</h2>
+                    <span className="ms-card-sub">{lang === 'ar' ? 'اللي وصلك على واتساب' : 'What reached you on WhatsApp'}</span>
+                </div>
+                <div className="ms-empty">
+                    <span className="ms-empty-icon" aria-hidden="true">▤</span>
+                    <p className="ms-empty-title">
+                        {lang === 'ar' ? 'لسه مفيش شغل محفوظ من الموظف ده' : 'Nothing saved from this employee yet'}
+                    </p>
+                    <p className="ms-empty-note">
+                        {lang === 'ar'
+                            ? 'الشغل بيرجع على واتساب. لما يجيلك، احفظه هنا عشان تلاقيه تاني في أي وقت.'
+                            : 'Work comes back on WhatsApp. Save it here so you can find it again.'}
+                    </p>
+                </div>
+            </section>
+        </div>
+    );
+}
+
+
+/* ——— طابور شغل الموظف ———
+   الطلب بيتنفذ جوه الشركة على السيرفر، مش بيتبعت لحد يعمله بالإيد.
+   لحد ما السيرفر يتوصل، الطلب بيقف في الطابور بحالة صريحة إنه متوقف،
+   ومابنقولش إنه شغال. آخر خطوة (الواتساب) مابتتمش من البرنامج. */
+
+export type JobStatus = 'blocked' | 'queued' | 'running' | 'done' | 'failed';
+export type JobOutput = { name: string; format: string; text: string };
+export type JobRow = {
+    id: string;
+    title: string;
+    at: string;
+    status: JobStatus;
+    reason?: string;
+    remoteId?: string;
+    output?: JobOutput;
+    delivery: 'none' | 'ready' | 'requested';
+};
+
+const JOB_LABEL: Record<JobStatus, string> = {
+    blocked: 'متوقف: السيرفر مش متوصل',
+    queued: 'في الطابور',
+    running: 'شغال دلوقتي',
+    done: 'خلص',
+    failed: 'فشل',
+};
+
+const JOB_LABEL_EN: Record<JobStatus, string> = {
+    blocked: 'blocked: service not connected',
+    queued: 'queued',
+    running: 'running',
+    done: 'done',
+    failed: 'failed',
+};
+
+export function serviceBase(value: unknown): string {
+    return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+}
+
+/* بينفّذ الطلب على السيرفر وبيسأل عن حالته لحد ما يخلص أو يفشل.
+   كل تحديث بيرجع للواجهة عشان الحالة تتعرض زي ما هي. */
+export async function submitJob(
+    base: string,
+    token: string,
+    employee: { id: string; name: string },
+    title: string,
+    onUpdate: (patch: Partial<JobRow>) => void,
+): Promise<void> {
+    if (!base) return;
+    let remoteId = '';
+    try {
+        const response = await fetch(`${base}/api/jobs`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+                request: title,
+                employeeId: employee.id,
+                employee: employee.name,
+                source: 'app',
+            }),
+        });
+        if (!response.ok) {
+            onUpdate({ status: 'failed', reason: `السيرفر رفض الطلب (${response.status}).` });
+            return;
+        }
+        const data = (await response.json()) as { jobId?: string };
+        remoteId = String(data.jobId || '');
+        if (!remoteId) {
+            onUpdate({ status: 'failed', reason: 'السيرفر مردش برقم شغل.' });
+            return;
+        }
+        onUpdate({ status: 'queued', remoteId });
+    } catch (problem) {
+        onUpdate({ status: 'failed', reason: 'مش قادر أوصل للسيرفر.' });
+        return;
+    }
+
+    for (let round = 0; round < 40; round += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        try {
+            const response = await fetch(`${base}/api/jobs/${remoteId}`, { headers: { authorization: `Bearer ${token}` } });
+            if (!response.ok) continue;
+            const data = (await response.json()) as {
+                job?: { status?: string };
+                outputs?: { title?: string; format?: string; content?: string }[];
+            };
+            const status = String(data?.job?.status || '');
+            if (status === 'done' || status === 'approved') {
+                const list = Array.isArray(data.outputs) ? data.outputs : [];
+                const last = list.length ? list[list.length - 1] : null;
+                onUpdate({
+                    status: 'done',
+                    output: last
+                        ? {
+                              name: String(last.title || 'ملف'),
+                              format: String(last.format || 'html'),
+                              text: String(last.content || ''),
+                          }
+                        : undefined,
+                    delivery: last ? 'ready' : 'none',
+                });
+                return;
+            }
+            if (status === 'failed' || status === 'rejected') {
+                onUpdate({ status: 'failed', reason: 'التنفيذ فشل على السيرفر.' });
+                return;
+            }
+            onUpdate({ status: 'running' });
+        } catch (problem) {
+            /* الشبكة قطعت لحظة، بنكمل المحاولة */
+        }
+    }
+    onUpdate({ status: 'failed', reason: 'السيرفر ماخلصش في الوقت المتوقع.' });
+}
+
+
+/* المسار الحقيقي: الطلب بيتحفظ في قاعدة البيانات، ودالة التنفيذ بتشتغل خطوة
+   كل نداء وبتكمّل نفسها، والواجهة بتقرأ الحالة من القاعدة لحد ما الملف يخلص.
+   مفيش أي نداء موديل من المتصفح: المفتاح على السيرفر بس. */
+export async function submitJobLive(
+    base: string,
+    title: string,
+    onUpdate: (patch: Partial<JobRow>) => void,
+): Promise<void> {
+    let jobId = '';
+    try {
+        const job = await createJob(title);
+        jobId = job.id;
+        onUpdate({ status: 'queued', remoteId: jobId });
+        await startJob(base, jobId);
+    } catch (problem) {
+        const message = problem instanceof DbError ? problem.message : '';
+        onUpdate({
+            status: 'failed',
+            reason: message
+                ? `القاعدة رفضت الطلب: ${message}`
+                : 'مش قادر أبدأ الشغل على السيرفر.',
+        });
+        return;
+    }
+
+    for (let round = 0; round < 60; round += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        try {
+            const job = await readJob(jobId);
+            if (!job) continue;
+            if (job.status === 'ready_for_approval' || job.status === 'approved') {
+                const text = await finalOutput(jobId);
+                onUpdate({
+                    status: 'done',
+                    output: text ? { name: `شغل-${employeeLabel(jobId)}.md`, format: 'text', text } : undefined,
+                    delivery: text ? 'ready' : 'none',
+                });
+                return;
+            }
+            if (job.status === 'failed') {
+                onUpdate({ status: 'failed', reason: job.error || 'التنفيذ فشل على السيرفر.' });
+                return;
+            }
+            onUpdate({ status: job.status === 'queued' ? 'queued' : 'running' });
+        } catch (problem) {
+            /* الشبكة قطعت لحظة، بنكمل المحاولة */
+        }
+    }
+    onUpdate({ status: 'failed', reason: 'الشغل ماخلصش في الوقت المتوقع. افتح مركز الموافقة وشوف آخر حالة.' });
+}
+
+function employeeLabel(jobId: string): string {
+    return jobId.slice(0, 8);
+}
+
+function Tasks({
+    employee,
+    lang,
+    queue,
+    setQueue,
+}: {
+    employee: Employee;
+    lang: Lang;
+    queue: Record<string, JobRow[]>;
+    setQueue: React.Dispatch<React.SetStateAction<Record<string, JobRow[]>>>;
+}) {
+    const ar = lang === 'ar';
+    const [serviceUrl] = useLocalState('ms-service.v1', '');
+    const [serviceToken] = useLocalState('ms-service-token.v1', '');
+    const rows = Array.isArray(queue[employee.id]) ? queue[employee.id] : [];
+    const [draft, setDraft] = useState('');
+    const { isOwnerUser } = useFileContext();
+    const wake = useWakeAgent();
+    const base = serviceBase(serviceUrl);
+
+    const patch = (id: string, next: Partial<JobRow>) => {
+        setQueue((prev) => {
+            const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+            return { ...prev, [employee.id]: list.map((row) => (row.id === id ? { ...row, ...next } : row)) };
+        });
+    };
+
+    const assign = () => {
+        const title = draft.trim();
+        if (!title) return;
+        const blocked = privacyBlockedReason(title);
+        if (blocked) {
+            setQueue((prev) => {
+                const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+                const row: JobRow = {
+                    id: `job-${Date.now()}`,
+                    title,
+                    at: new Date().toISOString(),
+                    status: 'blocked',
+                    reason: blocked,
+                    delivery: 'none',
+                };
+                return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
+            });
+            setDraft('');
+            return;
+        }
+        const row: JobRow = {
+            id: `job-${Date.now()}`,
+            title,
+            at: new Date().toISOString(),
+            status: base ? 'queued' : 'blocked',
+            reason: base ? undefined : 'مفيش سيرفر متوصل، فالطلب واقف في الطابور ومش هيتنفذ لحد ما السيرفر يشتغل.',
+            delivery: 'none',
+        };
+        setQueue((prev) => {
+            const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+            return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
+        });
+        setDraft('');
+        if (base) {
+            const live = base.includes('/functions/v1');
+            if (live) void submitJobLive(base, title, (next) => patch(row.id, next));
+            else void submitJob(base, serviceToken, employee, title, (next) => patch(row.id, next));
+        }
+    };
+
+    const download = (row: JobRow) => {
+        if (!row.output) return;
+        const type = row.output.format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
+        const blob = new Blob([row.output.text], { type });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = row.output.name;
+        anchor.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const askDelivery = (row: JobRow) => {
+        patch(row.id, { delivery: 'requested' });
+        void wake.wakeAgent({
+            content: {
+                type: 'company.deliver',
+                employee: { number: employee.number, id: employee.id, name: employee.name, duty: employee.duty },
+                job: row.id,
+                file: row.output ? row.output.name : '',
+                summary: `ملف من ${employee.name}: ${row.output ? row.output.name : ''}`,
+                reply: 'whatsapp',
+                sentAt: new Date().toISOString(),
+            },
+        });
+    };
+
+    const produced = rows.filter((row) => row.status === 'done' && row.output);
+
+    return (
+        <div className="ms-grid ms-grid-office">
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{ar ? 'مهامه' : 'His tasks'}</h2>
+                    <span className="ms-card-sub">{ar ? 'بتتنفذ جوه الشركة' : 'Runs inside the company'}</span>
+                </div>
+                <div className="ms-row-actions">
+                    <input
+                        className="ms-search-input"
+                        value={draft}
+                        maxLength={200}
+                        placeholder={ar ? 'اكتب المهمة اللي عايزها' : 'Write the task you want'}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter' && isOwnerUser) assign();
+                        }}
+                    />
+                    {isOwnerUser ? (
+                        <button type="button" className="ms-btn ms-btn-primary" onClick={assign} disabled={!draft.trim()}>
+                            {ar ? 'كلّفه' : 'Assign'}
+                        </button>
+                    ) : null}
+                </div>
+                <p className="ms-note">
+                    {ar
+                        ? base
+                            ? 'الطلب بيروح لطابور الموظف ده على السيرفر، وهو اللي بينفذه بمهامه ومكتبتك، والملف بيتخزن هنا.'
+                            : 'الطلب بيتسجل في طابور الموظف، بس السيرفر لسه مش متوصل، فمفيش تنفيذ بيحصل.'
+                        : base
+                          ? 'The request goes to this employee’s queue on the service, which runs it with its own brief and your library. The file is stored here.'
+                          : 'The request is recorded in his queue, but the service is not connected, so nothing runs.'}
+                </p>
+                <p className="ms-note">{PRIVACY_NOTE_AR}</p>
+                {rows.length ? (
+                    <div className="ms-ledger">
+                        {rows.map((row) => (
+                            <div className="ms-ledger-row" key={row.id}>
+                                <span
+                                    className={`ms-ledger-kind ${row.status === 'done' ? 'is-in' : row.status === 'failed' || row.status === 'blocked' ? 'is-out' : ''}`}
+                                >
+                                    {ar ? JOB_LABEL[row.status] : JOB_LABEL_EN[row.status]}
+                                </span>
+                                <span className="ms-ledger-main">
+                                    <span className="ms-ledger-amount">{row.title}</span>
+                                    <span className="ms-ledger-meta">
+                                        {row.reason ? row.reason : new Date(row.at).toLocaleString(ar ? 'ar-EG' : 'en-GB')}
+                                    </span>
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="ms-note">{ar ? 'لسه مكلفتوش بحاجة من الجهاز ده.' : 'No task assigned from this device yet.'}</p>
+                )}
+            </section>
+
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{ar ? 'الملفات اللي أنتجها' : 'Files he produced'}</h2>
+                    <span className="ms-card-sub">{ar ? 'متخزنة في البرنامج' : 'stored in the app'}</span>
+                </div>
+                {produced.length ? (
+                    <div className="ms-ledger">
+                        {produced.map((row) => (
+                            <div className="ms-ledger-row" key={row.id}>
+                                <span className="ms-ledger-kind is-in">{row.output ? row.output.format.toUpperCase() : ''}</span>
+                                <span className="ms-ledger-main">
+                                    <span className="ms-ledger-amount">{row.output ? row.output.name : ''}</span>
+                                    <span className="ms-ledger-meta">
+                                        {row.delivery === 'requested'
+                                            ? ar
+                                                ? 'اتطلب تحويله على واتساب من خط إنستنكت، ومستني التأكيد.'
+                                                : 'Handed to Instinct’s WhatsApp line, waiting for confirmation.'
+                                            : ar
+                                              ? 'جاهز. البرنامج مابيبعتش واتساب بنفسه.'
+                                              : 'Ready. The app cannot send WhatsApp itself.'}
+                                    </span>
+                                </span>
+                                <span className="ms-row-actions">
+                                    <button type="button" className="ms-btn ms-btn-ghost" onClick={() => download(row)}>
+                                        {ar ? 'نزّله' : 'Download'}
+                                    </button>
+                                    {row.delivery === 'none' ? (
+                                        <button type="button" className="ms-btn ms-btn-primary" onClick={() => askDelivery(row)} disabled={wake.busy}>
+                                            {ar ? 'حوّله على واتساب' : 'Send to WhatsApp'}
+                                        </button>
+                                    ) : null}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="ms-empty">
+                        <span className="ms-empty-icon" aria-hidden="true">▤</span>
+                        <p className="ms-empty-title">{ar ? 'مفيش ملفات متخزنة بعد' : 'No stored files yet'}</p>
+                        <p className="ms-empty-note">
+                            {ar
+                                ? 'الملف بيظهر هنا لما الموظف ينفذ المهمة على السيرفر ويخزن النتيجة. مفيش ملف وهمي بيتحط بدل الحقيقي.'
+                                : 'A file appears here once the employee runs the task on the service and stores the result. No placeholder is put in its place.'}
+                        </p>
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+}
+
+
+/* ——— اتصال الشركة بالسيرفر: بيختبر الاتصال فعلًا، ومابيدّعيش إنه متوصل ——— */
+
+type Health = {
+    ok?: boolean;
+    model?: string;
+    key?: boolean;
+    supabase?: boolean;
+    missing?: string[];
+    note?: string;
+    checks?: Record<string, { ok: boolean; error?: string }>;
+};
+
+function ServiceCard({ lang }: { lang: Lang }) {
+    const ar = lang === 'ar';
+    const [savedUrl, setSavedUrl] = useLocalState('ms-service.v1', '');
+    const [savedToken, setSavedToken] = useLocalState('ms-service-token.v1', '');
+    const [tokenDraft, setTokenDraft] = useState(typeof savedToken === 'string' ? savedToken : '');
+    const [draft, setDraft] = useState(typeof savedUrl === 'string' ? savedUrl : '');
+    const [state, setState] = useState<'idle' | 'checking' | 'ok' | 'down'>('idle');
+    const [health, setHealth] = useState<Health | null>(null);
+    const [error, setError] = useState('');
+
+    const check = async (base: string) => {
+        const url = base.trim().replace(/\/+$/, '');
+        if (!url) return;
+        setState('checking');
+        setError('');
+        setHealth(null);
+        try {
+            const response = await fetch(`${url}/health/deep`, {
+                headers: { accept: 'application/json', authorization: `Bearer ${tokenDraft.trim()}` },
+            });
+            const data = (await response.json()) as Health;
+            setHealth(data);
+            setState(data && data.ok ? 'ok' : 'down');
+        } catch (problem) {
+            setState('down');
+            setError(ar ? 'مش قادر أوصل للسيرفر.' : 'Cannot reach the service.');
+        }
+    };
+
+    return (
+        <section className="ms-card">
+            <div className="ms-card-head">
+                <h2>{ar ? 'اتصال الشركة بالسيرفر' : 'Company service'}</h2>
+                <span className={`ms-ledger-kind ${state === 'ok' ? 'is-in' : state === 'down' ? 'is-out' : ''}`}>
+                    {state === 'ok'
+                        ? ar
+                            ? 'متوصل'
+                            : 'connected'
+                        : state === 'down'
+                          ? ar
+                              ? 'مش متوصل'
+                              : 'not connected'
+                          : state === 'checking'
+                            ? '...'
+                            : ar
+                              ? 'لسه ماتجربش'
+                              : 'not checked'}
+                </span>
+            </div>
+            <p className="ms-note">
+                {ar
+                    ? 'لما السيرفر يشتغل، البرنامج بياخد منه الشغل الحقيقي. لحد ما يتوصل، أي زرار ذكاء اصطناعي بيقول "مش متوصل" ومابيعملش حاجة.'
+                    : 'When the service is running the app takes real work from it. Until then any AI control says "not connected" and does nothing.'}
+            </p>
+            <div className="ms-row-actions">
+                <input
+                    className="ms-search-input"
+                    value={draft}
+                    placeholder="https://ms-academy-ai.onrender.com"
+                    onChange={(event) => setDraft(event.target.value)}
+                    aria-label={ar ? 'عنوان السيرفر' : 'Service URL'}
+                />
+                <button
+                    type="button"
+                    className="ms-btn ms-btn-ghost"
+                    onClick={() => {
+                        setSavedUrl(draft.trim());
+                        void check(draft);
+                    }}
+                    disabled={!draft.trim() || state === 'checking'}
+                >
+                    {ar ? 'اختبر الاتصال' : 'Test connection'}
+                </button>
+            </div>
+            {health ? (
+                <ul className="ms-list">
+                    <li>{`الموديل: ${health.model || '—'}`}</li>
+                    <li>{`مفتاح الموديل: ${health.checks?.gemini?.ok ? 'شغال' : 'مش شغال'}`}</li>
+                    <li>{`قاعدة البيانات: ${health.checks?.supabase?.ok ? 'شغالة' : 'مش شغالة'}`}</li>
+                    <li>{`الجداول: ${health.checks?.schema?.ok ? 'موجودة' : 'ناقصة'}`}</li>
+                    {health.checks?.schema?.error ? <li>{health.checks.schema.error}</li> : null}
+                    {health.checks?.gemini?.error ? <li>{health.checks.gemini.error}</li> : null}
+                </ul>
+            ) : null}
+            {error ? <p className="ms-note ms-note-warn">{error}</p> : null}
+        </section>
+    );
+}
+
+export function Director({ lang, log }: { lang: Lang; log: LogMap }) {
+    const waiting = employees.filter((employee) => waitingOn(employee));
+    const approvals = pendingApprovals();
+    const sent = Object.values(log || {}).reduce((total, rows) => total + (rows ? rows.length : 0), 0);
+    return (
+        <div className="ms-page">
+            <header className="ms-page-head">
+                <h1>{label(lang, 'director')}</h1>
+                <p>
+                    {lang === 'ar'
+                        ? 'بيقرا حالة الشركة ويوزّع الشغل على الموظفين. مفيش شغل بيتم من غير ما تعدي عليه.'
+                        : 'Reads the company state and routes the work. Nothing runs without passing through him.'}
+                </p>
+            </header>
+            <section className="ms-stats">
+                <Stat value={String(waiting.length)} labelText={t(lang, 'statsWaiting')} tone="amber" />
+                <Stat value={String(approvals.length)} labelText={t(lang, 'approvalTitle')} tone="violet" />
+                <Stat value={String(sent)} labelText={t(lang, 'statsSent')} tone="cyan" />
+                <Stat value={String(employees.length - waiting.length)} labelText={t(lang, 'statusReady')} tone="blue" />
+            </section>
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{lang === 'ar' ? 'توزيع الشغل' : 'Work distribution'}</h2>
+                </div>
+                <ul className="ms-list">
+                    {employees.map((employee) => (
+                        <li key={employee.id}>
+                            <Link to={`/emp/${employee.id}`} className="ms-link">
+                                {employee.number}. {employee.name}
+                            </Link>
+                            {' · '}
+                            {waitingOn(employee) ? t(lang, 'statusWaiting') : t(lang, 'statusReady')}
+                        </li>
+                    ))}
+                </ul>
+            </section>
+            <ServiceCard lang={lang} />
+
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{t(lang, 'assistant')}</h2>
+                </div>
+                <AssistantBox lang={lang} />
+            </section>
+        </div>
+    );
+}

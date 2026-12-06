@@ -1,0 +1,223 @@
+/* اتصال البرنامج بقاعدة بياناته الحقيقية (Supabase).
+   المفتاح اللي هنا هو الـpublishable، آمن في المتصفح.
+   الحماية الحقيقية في القاعدة نفسها: كل صف مربوط بصاحب الحساب (auth.uid)
+   وسياسات RLS مابتسمحش لأي حد تاني يقرأ أو يكتب. */
+
+export const SUPABASE_URL = 'https://nvgjoudgbycktynujbin.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_I8OGzqzm6ly1_iewi5AmOQ_BvhZAJ2e';
+
+const SESSION_KEY = 'ms-supabase-session.v1';
+
+export type Session = {
+    access_token: string;
+    refresh_token: string;
+    expires_at: number;
+    email: string;
+};
+
+export function readSession(): Session | null {
+    try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return null;
+        const value = JSON.parse(raw) as Session;
+        if (!value || !value.access_token) return null;
+        return value;
+    } catch (problem) {
+        return null;
+    }
+}
+
+function saveSession(session: Session | null) {
+    if (!session) {
+        localStorage.removeItem(SESSION_KEY);
+        return;
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+export class DbError extends Error {
+    status: number;
+    code: string;
+    constructor(status: number, code: string, message: string) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+}
+
+async function failure(response: Response): Promise<DbError> {
+    let code = '';
+    let message = '';
+    try {
+        const data = (await response.json()) as { error?: string; error_code?: string; message?: string; msg?: string; hint?: string };
+        code = String(data.error_code || data.error || '');
+        message = String(data.message || data.msg || data.hint || '');
+    } catch (problem) {
+        /* الرد مش JSON */
+    }
+    return new DbError(response.status, code, message || `HTTP ${response.status}`);
+}
+
+export async function signIn(email: string, password: string): Promise<Session> {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+    });
+    if (!response.ok) throw await failure(response);
+    const data = (await response.json()) as { access_token: string; refresh_token: string; expires_in: number };
+    const session: Session = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_at: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000,
+        email: email.trim(),
+    };
+    saveSession(session);
+    return session;
+}
+
+export function signOut() {
+    saveSession(null);
+}
+
+async function token(): Promise<string> {
+    const session = readSession();
+    if (!session) throw new DbError(401, 'no_session', 'مفيش جلسة. سجّل الدخول الأول.');
+    if (Date.now() < session.expires_at) return session.access_token;
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+    if (!response.ok) {
+        saveSession(null);
+        throw await failure(response);
+    }
+    const data = (await response.json()) as { access_token: string; refresh_token: string; expires_in: number };
+    const next: Session = {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_at: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000,
+        email: session.email,
+    };
+    saveSession(next);
+    return next.access_token;
+}
+
+async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const access = await token();
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        ...init,
+        headers: {
+            apikey: SUPABASE_KEY,
+            authorization: `Bearer ${access}`,
+            'content-type': 'application/json',
+            accept: 'application/json',
+            ...(init.headers || {}),
+        },
+    });
+    if (!response.ok) throw await failure(response);
+    if (response.status === 204) return undefined as unknown as T;
+    return (await response.json()) as T;
+}
+
+export type Student = {
+    id: string;
+    full_name: string;
+    grade: string | null;
+    academic_year: string | null;
+    parent_name: string | null;
+    parent_phone: string | null;
+    group_name: string | null;
+    enrollment_date: string | null;
+    status: 'active' | 'archived';
+    notes: string | null;
+    created_at: string;
+};
+
+export async function listStudents(): Promise<Student[]> {
+    return rest<Student[]>('students?select=*&order=created_at.desc');
+}
+
+export type StudentInput = {
+    full_name: string;
+    grade: string;
+    parent_name: string;
+    parent_phone: string;
+    group_name: string;
+    notes: string;
+};
+
+export async function addStudent(input: StudentInput): Promise<Student> {
+    const rows = await rest<Student[]>('students', {
+        method: 'POST',
+        headers: { prefer: 'return=representation' },
+        body: JSON.stringify({
+            full_name: input.full_name.trim(),
+            grade: input.grade || null,
+            parent_name: input.parent_name || null,
+            parent_phone: input.parent_phone || null,
+            group_name: input.group_name || null,
+            notes: input.notes || null,
+            status: 'active',
+        }),
+    });
+    return rows[0];
+}
+
+export async function updateStudent(id: string, patch: Partial<StudentInput & { status: string }>): Promise<void> {
+    await rest(`students?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify(patch),
+    });
+}
+
+export async function archiveStudent(id: string): Promise<void> {
+    await updateStudent(id, { status: 'archived' });
+}
+
+/* ——— الوظائف: المالك بيكتب الطلب، والموظف بينفذه على السيرفر ——— */
+
+export type JobRecord = {
+    id: string;
+    request: string;
+    status: 'queued' | 'planned' | 'running' | 'ready_for_approval' | 'approved' | 'rejected' | 'failed';
+    note: string | null;
+    error: string | null;
+    delivery: 'none' | 'ready' | 'requested' | 'sent';
+    created_at: string;
+};
+
+export async function createJob(request: string): Promise<JobRecord> {
+    const rows = await rest<JobRecord[]>('jobs', {
+        method: 'POST',
+        headers: { prefer: 'return=representation' },
+        body: JSON.stringify({ request }),
+    });
+    if (!rows.length) throw new DbError(500, 'insert_failed', 'ماحصلناش على رقم الشغل.');
+    return rows[0];
+}
+
+export async function readJob(id: string): Promise<JobRecord | null> {
+    const rows = await rest<JobRecord[]>(`jobs?id=eq.${encodeURIComponent(id)}&select=*`);
+    return rows.length ? rows[0] : null;
+}
+
+export async function finalOutput(jobId: string): Promise<string> {
+    const rows = await rest<{ content: string }[]>(
+        `outputs?job_id=eq.${encodeURIComponent(jobId)}&is_final=is.true&select=content&limit=1`,
+    );
+    return rows.length ? rows[0].content : '';
+}
+
+/* بينادي دالة التنفيذ عشان تبدأ خطوة واحدة، وهي بتكمّل نفسها لوحدها. */
+export async function startJob(functionBase: string, jobId: string): Promise<void> {
+    const access = await token();
+    const response = await fetch(`${functionBase.replace(/\/+$/, '')}/run-job`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${access}`, apikey: SUPABASE_KEY },
+        body: JSON.stringify({ jobId }),
+    });
+    if (!response.ok) throw await failure(response);
+}
