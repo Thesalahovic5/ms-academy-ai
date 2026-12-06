@@ -92,3 +92,41 @@ No `VITE_` or `NEXT_PUBLIC_` prefixes are needed: the page reads a small public 
   without touching code.
 - Nothing in this service records money, sends messages, or touches a student record. It produces documents
   and stores them; the owner decides.
+
+---
+
+## النشر على GitHub Pages (البرنامج نفسه)
+
+`index.html` في جذر الريبو هو البرنامج المبني، و`assets/` و`fonts/` جنبه، و`404.html` نسخة منه
+عشان أي لينك جوه البرنامج يفتح صح. مفيش أي حاجة تتبني على السيرفر وقت النشر.
+
+1. Settings → Pages → Source: **Deploy from a branch** → Branch: `main` → Folder: `/ (root)` → Save.
+2. العنوان بيبقى `https://thesalahovic5.github.io/ms-academy-ai/`.
+3. العناوين جوه البرنامج بعد `#` (مثال `/#/maktaba`) عشان تشتغل من أي مكان.
+
+لإعادة بناء البرنامج بعد أي تعديل في `app/src`:
+
+```bash
+cd app && npm install && npm run build
+cd .. && cp -r app/dist/assets app/dist/fonts . && cp app/dist/index.html index.html && cp app/dist/index.html 404.html
+```
+
+## دالة التنفيذ (Supabase Edge Function)
+
+`supabase/functions/run-job/index.ts` — كل نداء بيعمل **خطوة واحدة** بس (نداء موديل واحد)،
+بيحفظ نتيجته في القاعدة، وبعدين بينادي نفسه تكمّل. كده الشغل بيكمّل جوّه حد الـ150 ثانية
+بتاع الخطة المجانية، ولو المتصفح اتقفل الشغل مابيقفش.
+
+نشرها مرة واحدة:
+
+```bash
+supabase functions deploy run-job
+supabase secrets set GEMINI_API_KEY=... FUNCTION_URL=https://<project-ref>.functions.supabase.co/run-job
+```
+
+`SUPABASE_URL` و`SUPABASE_SERVICE_ROLE_KEY` بيتحطوا تلقائي في الدوال.
+
+الأمان: الدالة بترفض أي نداء من غير توكن صاحب الحساب (Supabase JWT)، ومفتاح Gemini
+عمره ما بيوصل للمتصفح. حدود الخصوصية مطبقة جوّه الدالة قبل أي نداء موديل، زي السيرفر بالظبط.
+
+الجداول: شغّل `supabase/schema-phase1.sql` بعدين `supabase/schema-jobs.sql`.
