@@ -14,7 +14,7 @@ import { addGrade, callFunction, listStudents, PaperKeyRow, readPaperKey, savePa
 import { ExamData, ExamQ, GradeMark, gradedHtml } from './examdoc';
 import { sameAnswer, splitAnswer } from './answers';
 
-type ReadQ = { n: number; text: string; options: string[]; answers: string[]; readable: boolean };
+type ReadQ = { n: number; label: number; text: string; options: string[]; answers: string[]; readable: boolean };
 type KeyEntry = { n: number; answers: string[]; confident: boolean };
 type PageRead = { title: string; questions: ReadQ[]; notes: string };
 
@@ -137,9 +137,37 @@ function redact(canvas: HTMLCanvasElement) {
     /* فوق: من أول الصفحة لحد أول رقم سؤال (عنوان الكتاب وخانة الاسم واسم الطالب بالإيد). */
     /* سقف 12%: أول سؤال بيبدأ عند حوالي 12% من الصفحة، فأي حاجة أكتر من كده بتبدأ تاكل أسئلة حقيقية. */
     const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.12), firstQuestionRow(data, w, h))) : Math.round(h * 0.11);
+    /* شريط الفوتر المطبوع (اسم مدرس/رقم) لو ظهر في آخر 12%: بيتحجب من أوله لآخر الصفحة.
+       الشرط إنه يكون شريط عريض مليان لون — سطر كلام عادي مبيوصلش للنسبة دي. */
+    let footerTop = Math.round(h * 0.97);
+    if (data) {
+        let runStart = -1;
+        for (let y = Math.round(h * 0.86); y < h; y += 2) {
+            let solid = 0;
+            let samples = 0;
+            for (let x = 0; x < w; x += 6) {
+                const i = (y * w + x) * 4;
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const max = Math.max(r, g, b);
+                const min = Math.min(r, g, b);
+                samples += 1;
+                if (max < 120 || max - min > 60) solid += 1;
+            }
+            const fraction = samples ? solid / samples : 0;
+            if (fraction > 0.55) {
+                if (runStart < 0) runStart = y;
+            } else if (runStart >= 0) {
+                if (y - runStart >= h * 0.012) footerTop = Math.min(footerTop, runStart);
+                runStart = -1;
+            }
+        }
+        if (runStart >= 0) footerTop = Math.min(footerTop, runStart);
+    }
     let ranges: [number, number][] = [
         [0, topEnd],
-        [Math.round(h * 0.97), h],
+        [footerTop, h],
     ];
     /* مفيش أي بكسلة جوه الصفحة: الشريط اللي فوق أول سؤال + آخر 3% وبس. */
     if (false) {
@@ -374,16 +402,19 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                     image: shot.data,
                     mime: shot.mime,
                 });
+                /* كل صفحة بتاخد مدى أرقام لوحدها، عشان الورقة اللي بترقّم من جديد في كل جزء (A/B/C) ماتضيّعش أسئلة. */
+                const base = i * 1000;
                 if (Array.isArray(data?.key)) {
                     data!.key!.forEach((row) => {
-                        if (row && Number(row.n) > 0) keys.push({ n: Number(row.n), answers: (row.answers || []).map(String), confident: row.confident !== false });
+                        if (row && Number(row.n) > 0) keys.push({ n: base + Number(row.n), answers: (row.answers || []).map(String), confident: row.confident !== false });
                     });
                 }
                 read.push({
                     title: String(data?.page || ''),
                     notes: String(data?.notes || ''),
                     questions: (Array.isArray(data?.questions) ? data!.questions : []).map((item) => ({
-                        n: Number(item?.n || 0),
+                        n: base + Number(item?.n || 0),
+                        label: Number(item?.n || 0),
                         text: String(item?.text || ''),
                         options: Array.isArray(item?.options) ? item.options.map(String) : [],
                         answers: Array.isArray(item?.answers) ? item.answers.map(String) : [],
@@ -392,10 +423,23 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                 });
             }
             const merged = mergeQuestions(read);
-            /* شرط قبول: أرقام الأسئلة لازم تكون متصلة من 1. لو فيه سؤال ناقص، مفيش شيت ولا درجة. */
-            const nums = merged.map((item) => Number(item.n || 0)).filter((n) => n > 0).sort((a, b) => a - b);
-            const hasGap = nums.length > 0 && (nums[0] > 1 || nums.some((n, index) => index > 0 && n !== nums[index - 1] + 1));
-            if (hasGap) {
+            /* شرط قبول: أرقام الأسئلة جوه كل صفحة لازم تكون متصلة (الورقة ممكن ترقّم من جديد في كل جزء).
+               لو صفحة فيها سؤال ناقص، مفيش شيت ولا درجة. */
+            const pageGap = read.some((page, pageIndex) => {
+                const nums = page.questions.map((item) => Number(item.label || item.n || 0)).filter((n) => n > 0).sort((a, b) => a - b);
+                if (!nums.length) return true;
+                /* الصفحة الأولى لازم تبدأ من 1؛ وبعد كده الترقيم مسموح يبدأ من جديد (كل جزء بيعدّ من 1). */
+                if (pageIndex === 0 && nums[0] !== 1) return true;
+                let previous = nums[0];
+                for (let index = 1; index < nums.length; index += 1) {
+                    const n = nums[index];
+                    if (n <= previous) continue;
+                    if (n !== previous + 1) return true;
+                    previous = n;
+                }
+                return false;
+            });
+            if (pageGap) {
                 setNote(ar ? 'مش قادر أقرا الورقة كويس — فيه أسئلة ناقصة. صوّرها تاني وخلّي الورقة كلها في الكادر.' : 'I could not read the whole paper — some questions are missing. Take the photo again with the whole page in frame.');
                 setStage('idle');
                 return;
@@ -604,7 +648,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unsure ? '؟' : '✓'}</b>
-                                            <span dir="ltr">{`${item.n}. ${item.text}`}</span>
+                                            <span dir="ltr">{`${item.label || item.n}. ${item.text}`}</span>
                                         </span>
                                         {unsure ? <span className="ms-kind">{ar ? 'مش متأكد' : 'unsure'}</span> : null}
                                     </div>
@@ -679,7 +723,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unresolved(item) ? '؟' : ok ? '✓' : '✗'}</b>
-                                            <span dir="ltr">{`${item.n}. ${item.text}`}</span>
+                                            <span dir="ltr">{`${item.label || item.n}. ${item.text}`}</span>
                                         </span>
                                         {!item.readable ? <span className="ms-kind">{ar ? 'مش واضح' : 'unclear'}</span> : null}
                                     </div>
