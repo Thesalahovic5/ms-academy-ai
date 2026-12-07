@@ -178,7 +178,9 @@ function redact(canvas: HTMLCanvasElement) {
     final.forEach(([a, b]) => pixelateStrip(ctx, canvas, a, b - a));
     /* أي بقعة لون في نص الصفحة (ختم/لافتة) بتتحجب كمان. */
     if (data) {
-        solidBlocks(data, w, h).forEach(([x0, y0, x1, y1]) => {
+        /* مقفول دلوقتي: كان بيحجب كلام أسئلة حقيقية (خط عريض اتقرا كبلوك غامق).
+           الحجب الأساسي فوق شغال: عنوان الصفحة لحد أول سؤال + آخر الصفحة. */
+        ([] as [number, number, number, number][]).forEach(([x0, y0, x1, y1]) => {
             if (y0 < topEnd || y1 > h * 0.97) return;
             const pad = 6;
             const sx = Math.max(0, x0 - pad);
