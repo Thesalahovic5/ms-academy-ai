@@ -141,7 +141,8 @@ function redact(canvas: HTMLCanvasElement) {
         [0, topEnd],
         [Math.round(h * 0.97), h],
     ];
-    if (data) {
+    /* مفيش أي بكسلة جوه الصفحة: الشريط اللي فوق أول سؤال + آخر 3% وبس. */
+    if (false) {
         let runStart = -1;
         for (let y = 0; y < h; y += 2) {
             let solid = 0;
@@ -391,6 +392,14 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                 });
             }
             const merged = mergeQuestions(read);
+            /* شرط قبول: أرقام الأسئلة لازم تكون متصلة من 1. لو فيه سؤال ناقص، مفيش شيت ولا درجة. */
+            const nums = merged.map((item) => Number(item.n || 0)).filter((n) => n > 0).sort((a, b) => a - b);
+            const hasGap = nums.length > 0 && (nums[0] > 1 || nums.some((n, index) => index > 0 && n !== nums[index - 1] + 1));
+            if (hasGap) {
+                setNote(ar ? 'مش قادر أقرا الورقة كويس — فيه أسئلة ناقصة. صوّرها تاني وخلّي الورقة كلها في الكادر.' : 'I could not read the whole paper — some questions are missing. Take the photo again with the whole page in frame.');
+                setStage('idle');
+                return;
+            }
             if (!merged.length) {
                 setNote(ar ? 'مقدرتش أقرا أسئلة من الصورة. صوّرها أوضح، وخلّي الورقة كلها في الكادر.' : 'I could not read any questions. Take a clearer photo with the whole page in frame.');
                 setStage('idle');
