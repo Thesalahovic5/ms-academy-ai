@@ -137,37 +137,10 @@ function redact(canvas: HTMLCanvasElement) {
     /* فوق: من أول الصفحة لحد أول رقم سؤال (عنوان الكتاب وخانة الاسم واسم الطالب بالإيد). */
     /* سقف 12%: أول سؤال بيبدأ عند حوالي 12% من الصفحة، فأي حاجة أكتر من كده بتبدأ تاكل أسئلة حقيقية. */
     const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.12), firstQuestionRow(data, w, h))) : Math.round(h * 0.11);
-    /* شريط الفوتر المطبوع (اسم مدرس/رقم) لو ظهر في آخر 12%: بيتحجب من أوله لآخر الصفحة.
-       الشرط إنه يكون شريط عريض مليان لون — سطر كلام عادي مبيوصلش للنسبة دي. */
-    let footerTop = Math.round(h * 0.97);
-    if (data) {
-        let runStart = -1;
-        for (let y = Math.round(h * 0.86); y < h; y += 2) {
-            let solid = 0;
-            let samples = 0;
-            for (let x = 0; x < w; x += 6) {
-                const i = (y * w + x) * 4;
-                const r = data[i];
-                const g = data[i + 1];
-                const b = data[i + 2];
-                const max = Math.max(r, g, b);
-                const min = Math.min(r, g, b);
-                samples += 1;
-                if (max < 120 || max - min > 60) solid += 1;
-            }
-            const fraction = samples ? solid / samples : 0;
-            if (fraction > 0.55) {
-                if (runStart < 0) runStart = y;
-            } else if (runStart >= 0) {
-                if (y - runStart >= h * 0.012) footerTop = Math.min(footerTop, runStart);
-                runStart = -1;
-            }
-        }
-        if (runStart >= 0) footerTop = Math.min(footerTop, runStart);
-    }
+    /* مفيش كشف فوتر: أي كشف بياكل أسئلة حقيقية في الصور دي. الحجب = الشريط العلوي + آخر 3% وبس. */
     let ranges: [number, number][] = [
         [0, topEnd],
-        [footerTop, h],
+        [Math.round(h * 0.97), h],
     ];
     /* مفيش أي بكسلة جوه الصفحة: الشريط اللي فوق أول سؤال + آخر 3% وبس. */
     if (false) {
