@@ -31,6 +31,17 @@ function privacyFindings(text: string): string[] {
     return PRIVACY_PATTERNS.filter((item) => item.pattern.test(String(text || ''))).map((item) => item.name);
 }
 
+/* خطأ مؤقت: الموديل المجاني بيرفض أحيانًا لأن الطلب عليه عالي ("high demand").
+   ده مش فشل الشغل، ده ازدحام — بنعيد المحاولة، ولو فضل، بنسيب الشغل في مكانه ونحاول تاني بعد شوية. */
+class TransientError extends Error {
+    constructor(message: string) {
+        super(message);
+    }
+}
+
+const TRANSIENT = /high demand|overloaded|temporarily|try again|rate limit|unavailable|deadline exceeded|timeout|resource exhausted|quota/i;
+const TRANSIENT_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+
 class PrivacyError extends Error {
     findings: string[];
     constructor(findings: string[]) {
@@ -45,19 +56,40 @@ async function model(prompt: string, json = false, temperature = 0.4): Promise<s
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
         GEMINI_MODEL,
     )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
-        }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(`gemini: ${data?.error?.message || response.status}`);
-    const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
-    if (!text) throw new Error('gemini: empty answer');
-    return text;
+    const waits = [800, 2500, 6000];
+    let lastMessage = '';
+    for (let attempt = 0; attempt <= waits.length; attempt += 1) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, waits[attempt - 1]));
+        let response: Response;
+        try {
+            response = await fetch(url, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                    generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
+                }),
+            });
+        } catch (problem) {
+            /* الشبكة نفسها اتعثرت: برضه مؤقت */
+            lastMessage = String((problem as Error)?.message || problem);
+            continue;
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            const message = String(data?.error?.message || response.status);
+            lastMessage = message;
+            if (TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) continue;
+            throw new Error(`gemini: ${message}`);
+        }
+        const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
+        if (!text) {
+            lastMessage = 'empty answer';
+            continue;
+        }
+        return text;
+    }
+    throw new TransientError(lastMessage.slice(0, 200) || 'busy');
 }
 
 const ROSTER = [
@@ -96,6 +128,7 @@ function chain(jobId: string, authorization: string) {
     }).catch(() => undefined);
 }
 
+const MAX_TRANSIENT_RETRIES = Number(Deno.env.get('MAX_TRANSIENT_RETRIES') || 10);
 const DAILY_JOB_CAP = Number(Deno.env.get('DAILY_JOB_CAP') || 20);
 const MAX_REQUEST_CHARS = 3000;
 
@@ -115,7 +148,7 @@ async function step(jobId: string, ownerId: string): Promise<{ done: boolean; st
     /* الدالة شغالة بمفتاح الخدمة، فلازم نتأكد بنفسنا إن الشغل بتاع صاحب التوكن. */
     if (job.owner_id !== ownerId) throw new GuardError(403, 'not_your_job', 'job belongs to another account');
     if (String(job.request || '').length > MAX_REQUEST_CHARS) {
-        throw new GuardError(413, 'request_too_long', `request longer than ${MAX_REQUEST_CHARS} characters`);
+        throw new GuardError(413, 'request_too_long', `الطلب أطول من ${MAX_REQUEST_CHARS} حرف. اختصره شوية وجرّب تاني.`);
     }
     if (job.status === 'queued') {
         /* سقف يومي لحماية الحصة المجانية: بنعد الشغل اللي اتعمل في آخر ٢٤ ساعة. */
@@ -126,7 +159,7 @@ async function step(jobId: string, ownerId: string): Promise<{ done: boolean; st
             .eq('owner_id', ownerId)
             .gte('created_at', since);
         if ((count ?? 0) > DAILY_JOB_CAP) {
-            throw new GuardError(429, 'daily_cap', `daily limit of ${DAILY_JOB_CAP} jobs reached; try again tomorrow`);
+            throw new GuardError(429, 'daily_cap', `وصلت لحد ${DAILY_JOB_CAP} طلب في اليوم على الخطة المجانية. جرّب تاني بكرة.`);
         }
     }
 
@@ -228,7 +261,11 @@ ${task.brief}
         await db.from('jobs').update({ status: 'ready_for_approval' }).eq('id', jobId);
         return { done: true, step: 'assembled' };
     }
-    const assembled = await model(
+    /* طلب بموظف واحد: شغله هو الملف النهائي نفسه — من غير نداء موديل زيادة، أسرع بكتير. */
+    const singleTask = (results || []).length === 1;
+    const assembled = singleTask
+        ? body
+        : await model(
         `إنت المدير الأكاديمي. راجع شغل الموظفين ده واجمعه في ملف واحد مرتب للمالك.
 الطلب الأصلي: """${job.request}"""
 
@@ -328,6 +365,30 @@ Deno.serve(async (request: Request) => {
         if (!result.done) chain(jobId, authorization);
         return json({ jobId, ...result });
     } catch (problem) {
+        if (problem instanceof TransientError) {
+            /* الموديل مشغول: مابنكتبش «فشل». بنسيب الشغل زي ما هو، بنسجل إننا بنحاول، وبنعيد بعد شوية. */
+            const { data: current } = await db.from('jobs').select('attempts').eq('id', jobId).single();
+            const attempts = Number((current as any)?.attempts || 0) + 1;
+            if (attempts > MAX_TRANSIENT_RETRIES) {
+                await failJob(
+                    jobId,
+                    new Error('خدمة الموديل المجانية كانت مشغولة لفترة طويلة. الطلب محفوظ زي ما هو — اضغط «جرّب تاني» بعد شوية.'),
+                );
+                return json({ jobId, error: 'busy', attempts }, 503);
+            }
+            await db
+                .from('jobs')
+                .update({ attempts, note: 'الموديل مشغول دلوقتي، بيحاول تاني…' })
+                .eq('id', jobId);
+            const retry = async () => {
+                await new Promise((resolve) => setTimeout(resolve, 15000));
+                chain(jobId, authorization);
+            };
+            const runtime = (globalThis as any).EdgeRuntime;
+            if (runtime?.waitUntil) runtime.waitUntil(retry());
+            else void retry();
+            return json({ jobId, retrying: true, attempts });
+        }
         if (problem instanceof GuardError) {
             /* رفض الحماية: مانكتبش فشل على شغل مش بتاع المتصل. */
             if (problem.code === 'daily_cap' || problem.code === 'request_too_long') await failJob(jobId, problem);

@@ -192,6 +192,7 @@ export type JobRecord = {
     note: string | null;
     error: string | null;
     delivery: 'none' | 'ready' | 'requested' | 'sent';
+    attempts?: number;
     created_at: string;
 };
 
@@ -203,6 +204,15 @@ export async function createJob(request: string): Promise<JobRecord> {
     });
     if (!rows.length) throw new DbError(500, 'insert_failed', 'ماحصلناش على رقم الشغل.');
     return rows[0];
+}
+
+/* إعادة تشغيل نفس الطلب بعد ما وقف: بنرجّعه للطابور ونمسح الخطأ والمحاولات. */
+export async function retryJob(id: string): Promise<void> {
+    await rest(`jobs?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: 'queued', error: null, note: null, attempts: 0 }),
+    });
 }
 
 export async function readJob(id: string): Promise<JobRecord | null> {

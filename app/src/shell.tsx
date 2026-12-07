@@ -7,7 +7,7 @@ import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
 import { docHtml, examHtml, parseExam } from './examdoc';
-import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, startJob } from './db';
+import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, retryJob, startJob } from './db';
 
 /* ——— اللغة ——— */
 export type Lang = 'ar' | 'en';
@@ -732,8 +732,6 @@ function Relay({ employee, script, lang }: { employee: Employee; script: string;
 export function Office({ employee, lang, log, add }: { employee: Employee; lang: Lang; log: LogMap; add: (id: string, entry: LogEntry) => void }) {
     const { isOwnerUser } = useFileContext();
     const wake = useWakeAgent();
-    const [serviceUrl] = useLocalState('ms-service.v1', FUNCTIONS_URL);
-    const [serviceToken] = useLocalState('ms-service-token.v1', '');
     const [storedQueue, setStoredQueue] = useLocalState('ms-queue.v1', {} as Record<string, JobRow[]>);
     const [queue, setQueue] = useState<Record<string, JobRow[]>>(
         storedQueue && typeof storedQueue === 'object' ? (storedQueue as Record<string, JobRow[]>) : {},
@@ -767,27 +765,24 @@ export function Office({ employee, lang, log, add }: { employee: Employee; lang:
             setDraft('');
             return;
         }
-        const base = serviceBase(serviceUrl);
         const row: JobRow = {
             id: `job-${Date.now()}`,
             title: request,
             at: new Date().toISOString(),
-            status: base ? 'queued' : 'blocked',
-            reason: base ? undefined : 'مفيش سيرفر متوصل، فالطلب واقف في الطابور ومش هيتنفذ لحد ما السيرفر يشتغل.',
+            status: 'queued',
             delivery: 'none',
         };
         setQueue((prev) => {
             const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
             return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
         });
-        if (base) {
-            void submitJob(base, serviceToken, employee, request, (next) =>
-                setQueue((prev) => {
-                    const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
-                    return { ...prev, [employee.id]: list.map((item) => (item.id === row.id ? { ...item, ...next } : item)) };
-                }),
-            );
-        }
+        /* مسار واحد: القاعدة + دالة التنفيذ. أي رابط سيرفر قديم محفوظ في المتصفح بيتجاهل خلاص. */
+        void submitJobLive(FUNCTIONS_URL, request, (next) =>
+            setQueue((prev) => {
+                const list = Array.isArray(prev[employee.id]) ? prev[employee.id] : [];
+                return { ...prev, [employee.id]: list.map((item) => (item.id === row.id ? { ...item, ...next } : item)) };
+            }),
+        );
         setSent(true);
         add(employee.id, { text: request, at: new Date().toISOString() });
         setDraft('');
@@ -961,15 +956,15 @@ export type JobRow = {
 };
 
 const JOB_LABEL: Record<JobStatus, string> = {
-    blocked: 'متوقف: السيرفر مش متوصل',
+    blocked: 'متوقف',
     queued: 'في الطابور',
     running: 'شغال دلوقتي',
     done: 'خلص',
-    failed: 'فشل',
+    failed: 'وقف',
 };
 
 const JOB_LABEL_EN: Record<JobStatus, string> = {
-    blocked: 'blocked: service not connected',
+    blocked: 'paused',
     queued: 'queued',
     running: 'running',
     done: 'done',
@@ -982,6 +977,35 @@ export function serviceBase(value: unknown): string {
 
 /* بينفّذ الطلب على السيرفر وبيسأل عن حالته لحد ما يخلص أو يفشل.
    كل تحديث بيرجع للواجهة عشان الحالة تتعرض زي ما هي. */
+/* كل خطأ بيتحوّل لجملة عربي واحدة يقول فيها إيه اللي حصل وإيه اللي يعمله.
+   المالك عمره ما يشوف رسالة إنجليزي من السيرفر. */
+export function jobFailureText(problem: unknown): string {
+    if (problem instanceof DbError) {
+        if (problem.status === 401 || problem.status === 403) {
+            return 'الجلسة انتهت. سجّل الدخول تاني من صفحة الطلاب، والطلب هيكمل.';
+        }
+        if (problem.status === 429) {
+            return problem.message && /[\u0600-\u06FF]/.test(problem.message)
+                ? problem.message
+                : 'وصلت لحد الطلبات في اليوم على الخطة المجانية. جرّب بكرة.';
+        }
+        return 'القاعدة مش ردت دلوقتي. الطلب محفوظ، واضغط «جرّب تاني» بعد شوية.';
+    }
+    return 'مفيش نت دلوقتي. الطلب محفوظ، واضغط «جرّب تاني» لما النت يرجع.';
+}
+
+/* رسالة خطأ الشغل نفسه: لو الدالة كتبت عربي بنسيبها، ولو إنجليزي بنقولها بالعربي. */
+export function friendlyJobError(error: string | null | undefined): string {
+    const text = String(error || '').trim();
+    if (!text) return 'التنفيذ وقف قبل ما يخلص. اضغط «جرّب تاني».';
+    if (/[\u0600-\u06FF]/.test(text)) return text;
+    if (/high demand|overloaded|busy|rate limit|quota|exhausted/i.test(text)) {
+        return 'الموديل المجاني كان مشغول. اضغط «جرّب تاني» وهيكمّل من نفس المكان.';
+    }
+    if (/unauthor|jwt|token/i.test(text)) return 'الجلسة انتهت. سجّل الدخول تاني واضغط «جرّب تاني».';
+    return 'التنفيذ وقف قبل ما يخلص. اضغط «جرّب تاني»؛ ولو اتكرر، بسّط الطلب شوية.';
+}
+
 export async function submitJob(
     base: string,
     token: string,
@@ -1064,19 +1088,20 @@ export async function submitJobLive(
     base: string,
     title: string,
     onUpdate: (patch: Partial<JobRow>) => void,
+    existingJobId?: string,
 ): Promise<void> {
-    let jobId = '';
-    try {
-        const job = await createJob(title);
-        jobId = job.id;
-        onUpdate({ status: 'queued', remoteId: jobId });
-    } catch (problem) {
-        const message = problem instanceof DbError ? problem.message : '';
-        onUpdate({
-            status: 'failed',
-            reason: message ? `القاعدة رفضت الطلب: ${message}` : 'مش قادر أحفظ الطلب في القاعدة.',
-        });
-        return;
+    let jobId = existingJobId || '';
+    if (jobId) {
+        onUpdate({ status: 'queued', remoteId: jobId, reason: undefined });
+    } else {
+        try {
+            const job = await createJob(title);
+            jobId = job.id;
+            onUpdate({ status: 'queued', remoteId: jobId });
+        } catch (problem) {
+            onUpdate({ status: 'failed', reason: jobFailureText(problem) });
+            return;
+        }
     }
     /* نداء البدء مش هو مصدر الحقيقة: الدالة ممكن تخلص والرد يضيع (شبكة أو تأخير).
        الحالة الحقيقية دايمًا من صف الشغل في القاعدة، فنداء البدء بيتسجل خطأه بس ومابيفشلش الشغل. */
@@ -1106,14 +1131,14 @@ export async function submitJobLive(
                 return;
             }
             if (job.status === 'failed') {
-                onUpdate({ status: 'failed', reason: job.error || 'التنفيذ فشل على السيرفر.' });
+                onUpdate({ status: 'failed', reason: friendlyJobError(job.error) });
                 return;
             }
-            if (job.status === 'queued' && startError && round >= 8) {
-                onUpdate({ status: 'failed', reason: `الدالة ماردتش وصف الشغل لسه في الطابور (${startError}).` });
+            if (job.status === 'queued' && startError && round >= 10) {
+                onUpdate({ status: 'failed', reason: 'السيرفر مش رد دلوقتي. الطلب محفوظ — اضغط «جرّب تاني» بعد شوية.' });
                 return;
             }
-            onUpdate({ status: job.status === 'queued' ? 'queued' : 'running' });
+            onUpdate({ status: job.status === 'queued' ? 'queued' : 'running', reason: job.note || undefined });
         } catch (problem) {
             /* الشبكة قطعت لحظة، بنكمل المحاولة */
         }
@@ -1137,13 +1162,10 @@ function Tasks({
     setQueue: React.Dispatch<React.SetStateAction<Record<string, JobRow[]>>>;
 }) {
     const ar = lang === 'ar';
-    const [serviceUrl] = useLocalState('ms-service.v1', FUNCTIONS_URL);
-    const [serviceToken] = useLocalState('ms-service-token.v1', '');
     const rows = Array.isArray(queue[employee.id]) ? queue[employee.id] : [];
     const [draft, setDraft] = useState('');
     const { isOwnerUser } = useFileContext();
     const wake = useWakeAgent();
-    const base = serviceBase(serviceUrl);
 
     const patch = (id: string, next: Partial<JobRow>) => {
         setQueue((prev) => {
@@ -1176,8 +1198,7 @@ function Tasks({
             id: `job-${Date.now()}`,
             title,
             at: new Date().toISOString(),
-            status: base ? 'queued' : 'blocked',
-            reason: base ? undefined : 'مفيش سيرفر متوصل، فالطلب واقف في الطابور ومش هيتنفذ لحد ما السيرفر يشتغل.',
+            status: 'queued',
             delivery: 'none',
         };
         setQueue((prev) => {
@@ -1185,11 +1206,24 @@ function Tasks({
             return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
         });
         setDraft('');
-        if (base) {
-            const live = base.includes('/functions/v1');
-            if (live) void submitJobLive(base, title, (next) => patch(row.id, next));
-            else void submitJob(base, serviceToken, employee, title, (next) => patch(row.id, next));
+        void submitJobLive(FUNCTIONS_URL, title, (next) => patch(row.id, next));
+    };
+
+    /* إعادة المحاولة على نفس الطلب: بنرجّعه للطابور في القاعدة وبنسيبه يكمّل من مكانه. */
+    const retry = async (row: JobRow) => {
+        patch(row.id, { status: 'queued', reason: 'بنعيد المحاولة…' });
+        if (row.remoteId) {
+            try {
+                await retryJob(row.remoteId);
+            } catch (problem) {
+                patch(row.id, { status: 'failed', reason: jobFailureText(problem) });
+                return;
+            }
+            void submitJobLive(FUNCTIONS_URL, row.title, (next) => patch(row.id, next), row.remoteId);
+            return;
         }
+        /* طلب قديم اتسجل قبل ما السيرفر يبقى شغال: بنعمله طلب جديد بنفس الكلام. */
+        void submitJobLive(FUNCTIONS_URL, row.title, (next) => patch(row.id, next));
     };
 
     const download = (row: JobRow, which: 'output' | 'teacher' = 'output') => {
@@ -1248,12 +1282,8 @@ function Tasks({
                 </div>
                 <p className="ms-note">
                     {ar
-                        ? base
-                            ? 'الطلب بيروح لطابور الموظف ده على السيرفر، وهو اللي بينفذه بمهامه ومكتبتك، والملف بيتخزن هنا.'
-                            : 'الطلب بيتسجل في طابور الموظف، بس السيرفر لسه مش متوصل، فمفيش تنفيذ بيحصل.'
-                        : base
-                          ? 'The request goes to this employee’s queue on the service, which runs it with its own brief and your library. The file is stored here.'
-                          : 'The request is recorded in his queue, but the service is not connected, so nothing runs.'}
+                        ? 'الطلب بيتحفظ في طابور الموظف ده، وهو اللي بينفذه بمهامه ومكتبتك، والملف بيتخزن هنا. لو السيرفر كان مشغول، البرنامج بيحاول تاني لوحده.'
+                        : 'The request goes into this employee’s queue and he runs it with his own brief and your library. If the service is busy, the app retries on its own.'}
                 </p>
                 <p className="ms-note">{PRIVACY_NOTE_AR}</p>
                 {rows.length ? (
@@ -1270,6 +1300,11 @@ function Tasks({
                                     <span className="ms-ledger-meta">
                                         {row.reason ? row.reason : new Date(row.at).toLocaleString(ar ? 'ar-EG' : 'en-GB')}
                                     </span>
+                                    {row.status === 'failed' ? (
+                                        <button type="button" className="ms-btn ms-btn-ghost" onClick={() => retry(row)} disabled={!isOwnerUser}>
+                                            {ar ? 'جرّب تاني' : 'Try again'}
+                                        </button>
+                                    ) : null}
                                 </span>
                             </div>
                         ))}

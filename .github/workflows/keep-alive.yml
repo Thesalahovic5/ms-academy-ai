@@ -1,0 +1,20 @@
+# إبقاء مشروع Supabase صاحي: الخطة المجانية بتوقف المشروع بعد فترة من غير استخدام،
+# والمشروع الواقف معناه «مش قادر أوصل للسيرفر» عند المالك. الشغل ده بيلمسّ المشروع
+# كل ٦ ساعات من غير أي تدخل من حد.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Touch the Supabase project
+        run: |
+          for path in "rest/v1/students?select=id&limit=1" "rest/v1/reminders?select=id&limit=1"; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -H "apikey: sb_publishable_I8OGzqzm6ly1_iewi5AmOQ_BvhZAJ2e" "https://nvgjoudgbycktynujbin.supabase.co/$path")
+            echo "$path -> $code"
+          done
