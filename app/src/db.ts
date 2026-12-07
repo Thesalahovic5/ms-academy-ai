@@ -249,6 +249,56 @@ export async function startJob(functionBase: string, jobId: string): Promise<voi
     if (!response.ok) throw await failure(response);
 }
 
+/* بينادي أي دالة تنفيذ بتوكن صاحب الحساب (مش المفتاح السري). */
+export async function callFunction<T>(name: string, body: unknown): Promise<T> {
+    const access = await token();
+    const response = await fetch(`${FUNCTIONS_URL}/${name}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${access}`, apikey: SUPABASE_KEY },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) throw await failure(response);
+    const text = await response.text();
+    if (!text) return undefined as unknown as T;
+    return JSON.parse(text) as T;
+}
+
+/* ——— مفتاح إجابات الورقة المصوّرة ———
+   المالك بيأكده مرة واحدة لكل شكل ورقة، وبعدها بيتحفظ هنا، فالطالب التاني
+   بنفس الورقة بيتصحح على طول من غير ما يأكد تاني. */
+
+export type PaperKeyRow = {
+    id: string;
+    paper_key: string;
+    title: string | null;
+    questions: { n: number; answers: string[]; confident: boolean }[];
+    confirmed_at: string | null;
+};
+
+export async function readPaperKey(paperKey: string): Promise<PaperKeyRow | null> {
+    const rows = await rest<PaperKeyRow[]>(
+        `paper_keys?paper_key=eq.${encodeURIComponent(paperKey)}&select=id,paper_key,title,questions,confirmed_at&limit=1`,
+    );
+    return rows.length ? rows[0] : null;
+}
+
+export async function savePaperKey(paperKey: string, title: string, questions: unknown[]): Promise<void> {
+    const rows = await rest<{ id: string }[]>(`paper_keys?paper_key=eq.${encodeURIComponent(paperKey)}&select=id&limit=1`);
+    if (rows.length) {
+        await rest(`paper_keys?id=eq.${encodeURIComponent(rows[0].id)}`, {
+            method: 'PATCH',
+            headers: { prefer: 'return=minimal' },
+            body: JSON.stringify({ title, questions, confirmed_at: new Date().toISOString() }),
+        });
+        return;
+    }
+    await rest('paper_keys', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ paper_key: paperKey, title, questions, confirmed_at: new Date().toISOString() }),
+    });
+}
+
 /* ——— مركز الموافقات: الملفات الجاهزة من الشغل الحقيقي ——— */
 
 export type ApprovalRow = {

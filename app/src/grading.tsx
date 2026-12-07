@@ -20,23 +20,8 @@ import {
     readSession,
 } from './db';
 import { ExamData, gradedHtml, parseExam } from './examdoc';
-
-const AR_DIACRITICS = /[\u064B-\u0652\u0670\u0640]/g;
-
-/* المقارنة بين إجابة الطالب والإجابة الصح: من غير حساسية لحالة الحروف،
-   ولا للمسافات الزيادة، ولا للنقط والفواصل، ولا للترقيم اللي قبله زي "أ)". */
-export function normalise(text: string): string {
-    return String(text || '')
-        .replace(AR_DIACRITICS, '')
-        .replace(/[أإآ]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/ة/g, 'ه')
-        .toLowerCase()
-        .replace(/^\s*[a-d1-4]\s*[).\-:]\s*/, '')
-        .replace(/[.,!?;:'"“”«»()\[\]{}\-–—]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
+import { normalise } from './answers';
+import { PhotoGrading } from './papergrading';
 
 function save(name: string, text: string, type: string) {
     const blob = new Blob([text], { type });
@@ -220,6 +205,8 @@ export function GradingScreen({ lang }: { lang: Lang }) {
                 </section>
             ) : (
                 <>
+                    <PhotoGrading lang={lang} />
+
                     <section className="ms-card">
                         <div className="ms-card-head">
                             <h2>{ar ? 'الورقة' : 'The paper'}</h2>

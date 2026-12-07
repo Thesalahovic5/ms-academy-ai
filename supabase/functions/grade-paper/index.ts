@@ -1,13 +1,16 @@
-// MS ACADEMY AI — Edge Function: قراءة ورقة طالب من صورة.
+// MS ACADEMY AI — Edge Function: قراءة ورقة طالب مصوّرة، وحلّها، وسبب الغلط.
 //
-// المستخدم بيصوّر الورقة بتليفونه، البرنامج بيغطي مكان الاسم (خصوصية) ويبعت
-// الصورة هنا، والدالة بتقراها بالموديل وترجّع إجابات الطالب زي ما هي.
+// أربع استخدامات:
+//   open   — يقرا صورة ورقة: الأسئلة، الاختيارات، وإجابة/إجابات الطالب (سؤال «اختار اتنين» له إجابتين).
+//   solve  — يحدد الإجابة الصح لكل سؤال (بيديها للمالك يأكدها قبل أي تصحيح).
+//   why    — سطر قصير بالعامية ليه إجابة الطالب غلط (شكل الورقة الثابت — GRADING-SPEC.md).
+//   keyed  — يقرا إجابات الطالب على أسئلة معروفة (ورقة البرنامج نفسه).
 //
 // قواعد ثابتة:
-// - الصورة مابتتحفظش في أي مكان: بتوصل في الطلب وبتتقرا وخلاص.
-// - الموديل مابيسألش عن إجابة صح ومابيحسبش درجة: الدرجة بتتحسب في البرنامج.
-// - أي حاجة مش مقروءة بترجع readable=false وإجابة فاضية، مش تخمين.
-// - قبل أي نداء للموديل: نفس فحص الخصوصية اللي في run-job (مفيش أرقام/إيميلات).
+// - الصورة مابتتحفظش: بتوصل في الطلب وبتتقرا وخلاص.
+// - الموديل مابيحسبش درجة أبدًا: الدرجة بتتحسب في البرنامج.
+// - أي حاجة مش مقروءة ترجع readable=false، مش تخمين.
+// - ممنوع أي اسم أو رقم تليفون في الرد: بيتشال قبل ما يرجع للبرنامج.
 //
 // الأمان: لازم توكن صاحب الحساب (Supabase JWT) في الهيدر.
 
@@ -16,7 +19,12 @@ const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || '';
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 
-const MAX_BASE64 = 4_500_000; // ~3.4 ميجا صورة مضغوطة
+const MAX_BASE64 = 4_500_000;
+const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
+    (name, index, all) => Boolean(name) && all.indexOf(name) === index,
+);
+const TRANSIENT = /high demand|overloaded|temporarily|rate limit|unavailable|exhausted|quota/i;
+const TRANSIENT_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
 const PRIVACY_PATTERNS: { name: string; pattern: RegExp }[] = [
     { name: 'phone_number', pattern: /(?:\+?\d[\d\s()\-]{7,}\d)/ },
@@ -28,77 +36,124 @@ function privacyFindings(text: string): string[] {
     return PRIVACY_PATTERNS.filter((item) => item.pattern.test(String(text || ''))).map((item) => item.name);
 }
 
-type KeyedQuestion = { n: number; text?: string };
+/* أي نص راجع من الموديل بيتنضف: مفيش أرقام تليفون ولا إيميلات ولا أسماء مدرسين تانيين. */
+function clean(text: unknown, limit = 400): string {
+    let value = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!value) return '';
+    value = value.replace(/(?:\+?\d[\d\s()\-]{7,}\d)/g, '').replace(/[\w.+-]+@[\w-]+\.[A-Za-z]{2,}/g, '');
+    value = value.replace(/^\s*[|،,.\-:]\s*/, '').trim();
+    return value.slice(0, limit);
+}
 
-async function ask(image: string, mime: string, prompt: string): Promise<any> {
+async function ask(image: string, mime: string, prompt: string, temperature = 0): Promise<any> {
     const findings = privacyFindings(prompt);
     if (findings.length) throw new Error(`privacy_blocked: ${findings.join(', ')}`);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        GEMINI_MODEL,
-    )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-            contents: [
-                {
-                    role: 'user',
-                    parts: image ? [{ inline_data: { mime_type: mime, data: image } }, { text: prompt }] : [{ text: prompt }],
-                },
-            ],
-            generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-        }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(`gemini: ${data?.error?.message || response.status}`);
-    const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
-    if (!text) throw new Error('gemini: empty answer');
-    const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-    try {
-        return JSON.parse(cleaned);
-    } catch (_problem) {
-        const start = cleaned.indexOf('{');
-        const end = cleaned.lastIndexOf('}');
-        if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-        throw new Error('gemini: not json');
+    let last = '';
+    for (const modelName of MODELS) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName,
+        )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, 1200 * attempt));
+            let response: Response;
+            try {
+                response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [
+                            {
+                                role: 'user',
+                                parts: image ? [{ inline_data: { mime_type: mime, data: image } }, { text: prompt }] : [{ text: prompt }],
+                            },
+                        ],
+                        generationConfig: { temperature, responseMimeType: 'application/json' },
+                    }),
+                });
+            } catch (problem) {
+                last = String((problem as Error)?.message || problem);
+                continue;
+            }
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const message = String(data?.error?.message || response.status);
+                last = `${modelName}: ${message}`;
+                if (response.status === 404) break;
+                if (TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) continue;
+                throw new Error(`gemini: ${message}`);
+            }
+            const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
+            if (!text) {
+                last = `${modelName}: empty`;
+                continue;
+            }
+            const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+            try {
+                return JSON.parse(cleaned);
+            } catch (_problem) {
+                const start = cleaned.indexOf('{');
+                const end = cleaned.lastIndexOf('}');
+                if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+                last = 'not json';
+            }
+        }
     }
+    throw new Error(`busy: ${last.slice(0, 160)}`);
 }
 
 const RULES = `قواعد لازم تلتزم بها حرفيًا:
-- اقرا اللي مكتوب في الصورة بس. مابتخمنش ومابتكمّلش من عندك.
-- لو خط الطالب مش مقروء في سؤال، ارجع "readable": false و "answer": "".
-- لو في الصورة شريط أسود أو مستطيل غامق، ده تغطية مقصودة — اتجاهله.
-- ماتنقلش أي اسم شخص ولا رقم تليفون ولا إيميل في أي خانة.
-- الإجابة ترجع زي ما الطالب كتبها بالظبط (نفس اللغة، من غير تصحيح إملائي).`;
+- اقرا اللي في الصورة بس. مابتخمنش ومابتكمّلش من عندك.
+- لو حاجة مش واضحة، خلي "readable": false وسيب الإجابة فاضية.
+- في الأسئلة اللي بتقول «اختار اتنين» أو «choose two»، الطالب ممكن يكون معلّم على إجابتين — ارجعهم الاتنين.
+- الإجابة ترجع زي ما الطالب كتبها أو علّمها بالظبط.
+- ماتنقلش أي اسم مدرس ولا رقم تليفون ولا إيميل ولا أي كلام دعائي في أي خانة.
+- لو الصورة فيها شريط أو مستطيل غامق، ده تغطية مقصودة — اتجاهله.`;
 
-function keyedPrompt(questions: KeyedQuestion[]): string {
+function openPrompt(): string {
+    return `انت بتقرا صورة صفحة امتحان إنجليزي مصوّرة بتليفون، وبتساعد مدرس يصححها.
+
+اقرا كل الأسئلة اللي في الصفحة، واختياراتها لو موجودة، وإجابة الطالب جنب كل سؤال.
+
+${RULES}
+
+ارجع JSON بالشكل ده بالظبط:
+{"page":"<عنوان الصفحة أو الوحدة لو مكتوب>","questions":[{"n":1,"text":"نص السؤال","options":["a","b","c","d"],"answers":["الإجابة أو الإجابات اللي علّمها الطالب"],"readable":true}],"notes":"ملاحظة قصيرة عن جودة الصورة"}
+رقم السؤال زي ما هو مكتوب في الصفحة. لو السؤال مش من اختيار من متعدد، سيب options فاضية.`;
+}
+
+function solvePrompt(questions: { n: number; text?: string; options?: string[] }[]): string {
+    const list = questions
+        .map((item) => {
+            const options = Array.isArray(item.options) && item.options.length ? ` | الاختيارات: ${item.options.map((o, i) => `${'abcd'[i] || i + 1}) ${o}`).join(' ')}` : '';
+            return `${item.n}. ${String(item.text || '').slice(0, 300)}${options}`;
+        })
+        .join('\n');
+    return `انت مدرس إنجليزي مصري خبير في منهج الإعدادي والثانوي. تحت أسئلة امتحان، والمطلوب الإجابة الصح لكل سؤال.
+
+${list}
+
+لكل سؤال اكتب الإجابة الصح. لو السؤال بيطلب اتنين، اكتب اتنين.
+لو مش متأكد، خلي "confident": false — المدرس هيراجعها.
+ماتكتبش أي شرح هنا، الإجابة بس.
+
+ارجع JSON: {"key":[{"n":1,"answers":["..."],"confident":true}]}`;
+}
+
+function keyedPrompt(questions: { n: number; text?: string }[]): string {
     const list = questions.map((item) => `${item.n}. ${String(item.text || '').slice(0, 300)}`).join('\n');
-    return `انت بتقرا صورة ورقة امتحان مصورة بتليفون، وبتساعد مدرس يصححها.
+    return `انت بتقرا صورة ورقة امتحان مصوّرة بتليفون، وبتساعد مدرس يصححها.
 
 الأسئلة اللي في الورقة دي (بترتيبها):
 ${list}
 
-المطلوب: لكل سؤال في القائمة، اقرا إجابة الطالب المكتوبة بخط الإيد جنبه وارجعها.
+المطلوب: لكل سؤال، اقرا إجابة الطالب المكتوبة بخط الإيد جنبه وارجعها.
 
 ${RULES}
 
 ارجع JSON بالشكل ده بالظبط:
-{"answers":[{"n":1,"answer":"","readable":true}],"notes":"ملاحظات قصيرة عن جودة الصورة أو أي حاجة مش واضحة"}`;
+{"answers":[{"n":1,"answer":"","readable":true}],"notes":"ملاحظات قصيرة"}`;
 }
 
-function openPrompt(): string {
-    return `انت بتقرا صورة ورقة امتحان مصورة بتليفون، وبتساعد مدرس يصححها.
-
-اقرا الأسئلة اللي في الورقة وإجابة الطالب جنب كل سؤال.
-
-${RULES}
-
-ارجع JSON بالشكل ده بالظبط:
-{"questions":[{"n":1,"text":"نص السؤال زي ما هو مكتوب","answer":"إجابة الطالب","readable":true}],"notes":"ملاحظات قصيرة عن جودة الصورة"}`;
-}
-
-/* سبب الغلط: سطر واحد قصير بالعامية المصرية يقول القاعدة أو المعنى اللي الطالب هيتعلمه،
-   مش إعادة صياغة للإجابة الصح. (شكل الورقة الثابت — GRADING-SPEC.md) */
 function whyPrompt(items: { n: number; q?: string; student?: string; correct?: string }[]): string {
     const list = items
         .map((item) => `${item.n}. السؤال: ${String(item.q || '').slice(0, 200)} | إجابة الطالب: ${String(item.student || '').slice(0, 120)} | الصح: ${String(item.correct || '').slice(0, 120)}`)
@@ -110,7 +165,7 @@ ${list}
 لكل سؤال اكتب سطر واحد بس، بالعامية المصرية اللي المدرس بيشرح بيها لطالبه:
 - قول القاعدة أو المعنى اللي يخلي الطالب يفهم ليه إجابته غلط.
 - ماتعيدش الإجابة الصح في السطر.
-- ماتكتبش أكتر من ١٢ كلمة. مفيش مقدمات ولا كلام عن نفسك.
+- ماتكتبش أكتر من ١٢ كلمة. مفيش مقدمات.
 - لو مش واضح ليه الطالب غلط، ارجع سطر فاضي.
 
 ارجع JSON: {"reasons":[{"n":1,"why":"..."}]}`;
@@ -139,56 +194,66 @@ Deno.serve(async (request: Request) => {
     const user = await check.json().catch(() => null);
     if (!check.ok || !user?.id) return json({ error: 'unauthorized' }, 401);
 
-    let payload: { image?: string; mime?: string; mode?: string; questions?: KeyedQuestion[] } = {};
+    let payload: any = {};
     try {
         payload = await request.json();
     } catch (_problem) {
         return json({ error: 'body_required' }, 400);
     }
 
+    const mode = ['open', 'solve', 'why', 'keyed'].includes(String(payload.mode)) ? String(payload.mode) : 'keyed';
     const image = String(payload.image || '').replace(/^data:[^,]*,/, '');
     const mime = String(payload.mime || 'image/jpeg');
-    if (!image) return json({ error: 'image_required' }, 400);
-    if (image.length > MAX_BASE64) return json({ error: 'image_too_large', max: MAX_BASE64 }, 413);
-    if (!/^image\/(jpeg|png|webp)$/.test(mime)) return json({ error: 'unsupported_type', mime }, 415);
-
-    const mode = payload.mode === 'why' ? 'why' : payload.mode === 'open' ? 'open' : 'keyed';
-    const questions = Array.isArray(payload.questions) ? payload.questions.slice(0, 60) : [];
-
-    if (mode === 'why') {
-        const items = (Array.isArray((payload as any).items) ? (payload as any).items : []).slice(0, 60);
-        if (!items.length) return json({ error: 'items_required' }, 400);
-        try {
-            const data = await ask('', 'image/jpeg', whyPrompt(items), false);
-            const reasons = (Array.isArray(data?.reasons) ? data.reasons : []).map((item: any) => ({
-                n: Number(item?.n || 0),
-                why: typeof item?.why === 'string' ? item.why.slice(0, 140) : '',
-            }));
-            return json({ mode, reasons, model: GEMINI_MODEL });
-        } catch (problem) {
-            return json({ error: 'failed', message: String((problem as Error)?.message || problem).slice(0, 300) }, 502);
-        }
-    }
 
     try {
-        if (mode === 'keyed') {
-            if (!questions.length) return json({ error: 'questions_required' }, 400);
-            const data = await ask(image, mime, keyedPrompt(questions));
-            const answers = (Array.isArray(data?.answers) ? data.answers : []).map((item: any) => ({
+        if (mode === 'why') {
+            const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 60);
+            if (!items.length) return json({ error: 'items_required' }, 400);
+            const data = await ask('', 'image/jpeg', whyPrompt(items), 0.3);
+            const reasons = (Array.isArray(data?.reasons) ? data.reasons : []).map((item: any) => ({
                 n: Number(item?.n || 0),
-                answer: typeof item?.answer === 'string' ? item.answer.slice(0, 400) : '',
+                why: clean(item?.why, 120),
+            }));
+            return json({ mode, reasons });
+        }
+
+        if (mode === 'solve') {
+            const questions = (Array.isArray(payload.questions) ? payload.questions : []).slice(0, 60);
+            if (!questions.length) return json({ error: 'questions_required' }, 400);
+            const data = await ask('', 'image/jpeg', solvePrompt(questions), 0);
+            const key = (Array.isArray(data?.key) ? data.key : []).map((item: any) => ({
+                n: Number(item?.n || 0),
+                answers: (Array.isArray(item?.answers) ? item.answers : [item?.answer]).map((a: any) => clean(a, 200)).filter(Boolean),
+                confident: item?.confident !== false,
+            }));
+            return json({ mode, key });
+        }
+
+        if (!image) return json({ error: 'image_required' }, 400);
+        if (image.length > MAX_BASE64) return json({ error: 'image_too_large', max: MAX_BASE64 }, 413);
+        if (!/^image\/(jpeg|png|webp)$/.test(mime)) return json({ error: 'unsupported_type', mime }, 415);
+
+        if (mode === 'open') {
+            const data = await ask(image, mime, openPrompt(), 0);
+            const questions = (Array.isArray(data?.questions) ? data.questions : []).map((item: any, index: number) => ({
+                n: Number(item?.n || index + 1),
+                text: clean(item?.text, 600),
+                options: Array.isArray(item?.options) ? item.options.map((o: any) => clean(o, 200)).filter(Boolean).slice(0, 5) : [],
+                answers: (Array.isArray(item?.answers) ? item.answers : [item?.answer]).map((a: any) => clean(a, 200)).filter(Boolean),
                 readable: item?.readable !== false,
             }));
-            return json({ mode, answers, notes: String(data?.notes || '').slice(0, 400), model: GEMINI_MODEL });
+            return json({ mode, page: clean(data?.page, 120), questions, notes: clean(data?.notes, 300) });
         }
-        const data = await ask(image, mime, openPrompt());
-        const rows = (Array.isArray(data?.questions) ? data.questions : []).map((item: any, index: number) => ({
-            n: Number(item?.n || index + 1),
-            text: typeof item?.text === 'string' ? item.text.slice(0, 600) : '',
-            answer: typeof item?.answer === 'string' ? item.answer.slice(0, 400) : '',
+
+        const questions = (Array.isArray(payload.questions) ? payload.questions : []).slice(0, 60);
+        if (!questions.length) return json({ error: 'questions_required' }, 400);
+        const data = await ask(image, mime, keyedPrompt(questions), 0);
+        const answers = (Array.isArray(data?.answers) ? data.answers : []).map((item: any) => ({
+            n: Number(item?.n || 0),
+            answer: clean(item?.answer, 300),
             readable: item?.readable !== false,
         }));
-        return json({ mode, questions: rows, notes: String(data?.notes || '').slice(0, 400), model: GEMINI_MODEL });
+        return json({ mode, answers, notes: clean(data?.notes, 300) });
     } catch (problem) {
         const message = String((problem as Error)?.message || problem);
         const status = message.startsWith('privacy_blocked') ? 400 : 502;

@@ -448,14 +448,14 @@ export function gradedHtml(exam: ExamData, grade: GradeData): string {
                         ? `<div class="gopts">${item.options.map((o, k) => `<span>${'abcd'[k] || k + 1}) ${esc(o)}</span>`).join('')}</div>`
                         : '';
                     const gained = ok ? item.marks : 0;
-                    return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud${ok ? '' : ' is-bad'}"><span dir="rtl">إجابة الطالب:</span> <b>${esc(given)}</b><span class="gpts" dir="ltr">(${gained}/${item.marks})</span></div>${!ok && mark && mark.why ? `<div class="gwhy" dir="rtl">${esc(mark.why)}</div>` : ''}<div class="gans">Answer: ${esc(item.answer)}</div></div>`;
+                    return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud${ok ? '' : ' is-bad'}"><span dir="rtl">إجابة الطالب:</span> <b>${esc(given)}</b><span class="gpts" dir="ltr">(${gained}/${item.marks})</span></div>${ok ? '' : `<div class="gans">Answer: ${esc(item.answer)}</div>`}${!ok && mark && mark.why ? `<div class="gwhy" dir="rtl">${esc(mark.why)}</div>` : ''}</div>`;
                 })
                 .join('');
             return `<div class="gh"><span>Question ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
         })
         .join('');
     const title = `${exam.title} — ورقة مصححة`;
-    const info = `<div class="ginfo"><span>Name: ${esc(grade.studentName || '—')}</span><span>Class: ...........</span><span class="gscore"><span dir="rtl">الدرجة:</span> <span dir="ltr">${grade.score} / ${exam.total}</span></span></div>`;
+    const info = `<div class="ginfo"><span>Name: ${esc(grade.studentName || '—')}</span><span>Class: ...........</span></div>`;
     const note = grade.note ? `<div class="gnote-teacher"><span dir="rtl">ملاحظة المدرس:</span> <span dir="rtl">${esc(grade.note)}</span></div>` : '';
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAPER_CSS}${GRADE_CSS}</style></head><body>${head(title)}${info}<div class="gscorebig"><span dir="rtl">الدرجة النهائية</span><span dir="ltr">${grade.score} / ${exam.total}</span></div>${exam.grade ? `<div class="gnote">${esc(exam.grade)}</div>` : ''}${body}${note}</body></html>`;
 }
