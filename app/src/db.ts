@@ -206,12 +206,23 @@ export async function createJob(request: string): Promise<JobRecord> {
     return rows[0];
 }
 
-/* إعادة تشغيل نفس الطلب بعد ما وقف: بنرجّعه للطابور ونمسح الخطأ والمحاولات. */
+/* إعادة تشغيل نفس الطلب بعد ما وقف: بنكمّل من نفس المكان.
+   لو الطلب اتقسّم قبل كده، المهام الفاشلة بترجع مستنية والطلب بيرجع «متخطّط»
+   بدل ما نعيد التقسيم من الأول ونكرر الشغل. */
 export async function retryJob(id: string): Promise<void> {
+    const rows = await rest<{ id: string }[]>(`tasks?job_id=eq.${encodeURIComponent(id)}&select=id&limit=1`);
+    const planned = rows.length > 0;
+    if (planned) {
+        await rest(`tasks?job_id=eq.${encodeURIComponent(id)}&status=eq.failed`, {
+            method: 'PATCH',
+            headers: { prefer: 'return=minimal' },
+            body: JSON.stringify({ status: 'pending', error: null }),
+        });
+    }
     await rest(`jobs?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { prefer: 'return=minimal' },
-        body: JSON.stringify({ status: 'queued', error: null, note: null, attempts: 0 }),
+        body: JSON.stringify({ status: planned ? 'planned' : 'queued', error: null, note: null, attempts: 0 }),
     });
 }
 

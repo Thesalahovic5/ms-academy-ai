@@ -50,44 +50,53 @@ class PrivacyError extends Error {
     }
 }
 
+/* الموديل الأساسي، وبعده بدائل لو الخدمة المجانية رفضت بسبب الازدحام.
+   الاسم اللي مش موجود بنعديه (404) بدل ما نفشّل الشغل. */
+const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
+    (name, index, all) => Boolean(name) && all.indexOf(name) === index,
+);
+
 async function model(prompt: string, json = false, temperature = 0.4): Promise<string> {
     const findings = privacyFindings(prompt);
     if (findings.length) throw new PrivacyError(findings);
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        GEMINI_MODEL,
-    )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
     const waits = [800, 2500, 6000];
     let lastMessage = '';
-    for (let attempt = 0; attempt <= waits.length; attempt += 1) {
-        if (attempt) await new Promise((resolve) => setTimeout(resolve, waits[attempt - 1]));
-        let response: Response;
-        try {
-            response = await fetch(url, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                    generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
-                }),
-            });
-        } catch (problem) {
-            /* الشبكة نفسها اتعثرت: برضه مؤقت */
-            lastMessage = String((problem as Error)?.message || problem);
-            continue;
+    for (const modelName of MODELS) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            modelName,
+        )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+        for (let attempt = 0; attempt <= waits.length; attempt += 1) {
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, waits[attempt - 1]));
+            let response: Response;
+            try {
+                response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) },
+                    }),
+                });
+            } catch (problem) {
+                /* الشبكة نفسها اتعثرت: برضه مؤقت */
+                lastMessage = String((problem as Error)?.message || problem);
+                continue;
+            }
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const message = String(data?.error?.message || response.status);
+                lastMessage = `${modelName}: ${message}`;
+                if (response.status === 404) break; // الموديل ده مش متاح، نجرب اللي بعده
+                if (TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) continue;
+                throw new Error(`gemini: ${message}`);
+            }
+            const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
+            if (!text) {
+                lastMessage = `${modelName}: empty answer`;
+                continue;
+            }
+            return text;
         }
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            const message = String(data?.error?.message || response.status);
-            lastMessage = message;
-            if (TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) continue;
-            throw new Error(`gemini: ${message}`);
-        }
-        const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
-        if (!text) {
-            lastMessage = 'empty answer';
-            continue;
-        }
-        return text;
     }
     throw new TransientError(lastMessage.slice(0, 200) || 'busy');
 }
@@ -380,13 +389,10 @@ Deno.serve(async (request: Request) => {
                 .from('jobs')
                 .update({ attempts, note: 'الموديل مشغول دلوقتي، بيحاول تاني…' })
                 .eq('id', jobId);
-            const retry = async () => {
-                await new Promise((resolve) => setTimeout(resolve, 15000));
-                chain(jobId, authorization);
-            };
-            const runtime = (globalThis as any).EdgeRuntime;
-            if (runtime?.waitUntil) runtime.waitUntil(retry());
-            else void retry();
+            /* بنستنى شوية جوه نفس النداء وبعدين بننادي نفسنا تاني — مابنعتمدش على إن الدالة
+               تفضل عايشة بعد الرد. العميل مش مستني الرد أصلًا. */
+            await new Promise((resolve) => setTimeout(resolve, 8000));
+            chain(jobId, authorization);
             return json({ jobId, retrying: true, attempts });
         }
         if (problem instanceof GuardError) {
