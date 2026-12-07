@@ -93,7 +93,7 @@ export function examHtml(exam: ExamData, teacher: boolean): string {
                     return `<div class="gq">${i + 1}. ${esc(item.q)}${opts}${tail}</div>`;
                 })
                 .join('');
-            return `<div class="gh"><span>Question ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
+            return `<div class="gh"><span>Section ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
         })
         .join('');
     const vocab = `<div class="gh"><span>Vocabulary list</span><span>(study words)</span></div><table class="gvoc"><tr><th>Word</th><th>Meaning</th><th>Example</th></tr>${exam.vocabulary
@@ -451,7 +451,7 @@ export function gradedHtml(exam: ExamData, grade: GradeData): string {
                     return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud${ok ? '' : ' is-bad'}" dir="rtl"><span dir="rtl">إجابة الطالب:</span> <b>${esc(given)}</b><span class="gpts" dir="ltr">(${gained}/${item.marks})</span></div>${ok ? '' : `<div class="gans">Answer: ${esc(item.answer)}</div>`}${!ok && mark && mark.why ? `<div class="gwhy" dir="rtl">${esc(mark.why)}</div>` : ''}</div>`;
                 })
                 .join('');
-            return `<div class="gh"><span>Question ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
+            return `<div class="gh"><span>Section ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
         })
         .join('');
     const title = `${exam.title} — ورقة مصححة`;

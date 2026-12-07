@@ -114,6 +114,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
     const [typed, setTyped] = useState<Record<number, string>>({});
     const [manual, setManual] = useState<Record<number, boolean>>({});
     const [perMark, setPerMark] = useState(1);
+    const [marksMap, setMarksMap] = useState<Record<number, number>>({});
     const [studentName, setStudentName] = useState('');
     const [students, setStudents] = useState<Student[]>([]);
     const [sheet, setSheet] = useState('');
@@ -138,8 +139,13 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
     };
     const unresolved = (item: ReadQ) => isOpen(item) && !Object.prototype.hasOwnProperty.call(manual, item.n);
 
-    const score = questions.reduce((total, item) => total + (isRight(item) ? perMark : 0), 0);
-    const totalMarks = questions.length * perMark;
+    /* درجة كل سؤال: الافتراضي اللي فوق، وكل سؤال ليه خانته لو الورقة مش متساوية. */
+    const markOf = (n: number) => {
+        const value = marksMap[n];
+        return Number.isFinite(value) && (value as number) > 0 ? (value as number) : perMark;
+    };
+    const score = questions.reduce((total, item) => total + (isRight(item) ? markOf(item.n) : 0), 0);
+    const totalMarks = questions.reduce((total, item) => total + markOf(item.n), 0);
 
     const reset = () => {
         setStage('idle');
@@ -147,6 +153,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
         setKey([]);
         setTyped({});
         setManual({});
+        setMarksMap({});
         setSheet('');
         setSavedGrade('');
         setNote('');
@@ -168,14 +175,21 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
         try {
             if (!students.length) setStudents(await listStudents().catch(() => [] as Student[]));
             const read: PageRead[] = [];
+            const keys: KeyEntry[] = [];
             for (let i = 0; i < chosen.length; i += 1) {
                 setStep(ar ? `بقرا الصفحة ${i + 1} من ${chosen.length}…` : `Reading page ${i + 1} of ${chosen.length}…`);
                 const shot = await shrink(chosen[i]);
-                const data = await callFunction<{ page?: string; questions?: ReadQ[]; notes?: string }>('grade-paper', {
+                if (i) await new Promise((resolve) => setTimeout(resolve, 1200));
+                const data = await callFunction<{ page?: string; questions?: ReadQ[]; key?: KeyEntry[]; notes?: string }>('grade-paper', {
                     mode: 'open',
                     image: shot.data,
                     mime: shot.mime,
                 });
+                if (Array.isArray(data?.key)) {
+                    data!.key!.forEach((row) => {
+                        if (row && Number(row.n) > 0) keys.push({ n: Number(row.n), answers: (row.answers || []).map(String), confident: row.confident !== false });
+                    });
+                }
                 read.push({
                     title: String(data?.page || ''),
                     notes: String(data?.notes || ''),
@@ -213,12 +227,8 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                 return;
             }
 
-            setStep(ar ? 'بحلّ الأسئلة وأجيب المفتاح…' : 'Working out the answers…');
-            const solved = await callFunction<{ key?: KeyEntry[] }>('grade-paper', {
-                mode: 'solve',
-                questions: merged.map((item) => ({ n: item.n, text: item.text, options: item.options })),
-            });
-            const rows = Array.isArray(solved?.key) ? solved.key : [];
+            /* القراءة والحلّ بقوا في نداء واحد: طلب واحد للموديل بدل اتنين. */
+            const rows = keys;
             setKey(
                 merged.map((item) => {
                     const row = rows.find((entry) => Number(entry.n) === item.n);
@@ -292,9 +302,9 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                     ? undefined
                     : reasons[item.n] ||
                       (item.readable ? '' : ar ? 'الإجابة مش واضحة، اكتبها بخط أوضح.' : 'The answer is not clear. Write it more clearly.');
-                return { n: item.n, correct: ok, marks: perMark, answer: answerText(item), why };
+                return { n: item.n, correct: ok, marks: markOf(item.n), answer: answerText(item), why };
             });
-            const exam = toExam(questions, label, perMark, byN);
+            const exam = toExam(questions, label, markOf, byN);
             setSheet(gradedHtml(exam, { studentName: studentName.trim(), marks, score, note: '' }));
             if (!savedKey) {
                 await savePaperKey(paperKeyOf(questions), label, key).catch(() => undefined);
@@ -317,7 +327,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
             const marks: GradeMark[] = questions.map((item) => ({
                 n: item.n,
                 correct: isRight(item),
-                marks: perMark,
+                marks: markOf(item.n),
                 answer: answerText(item),
                 why: isRight(item) ? undefined : undefined,
             }));
@@ -485,6 +495,17 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                             onChange={(event) => setTyped({ ...typed, [item.n]: event.target.value })}
                                             placeholder={ar ? 'إجابة الطالب' : 'Student answer'}
                                         />
+                                        <input
+                                            className="ms-input ms-mark-input"
+                                            type="number"
+                                            min={1}
+                                            max={20}
+                                            value={markOf(item.n)}
+                                            onChange={(event) =>
+                                                setMarksMap({ ...marksMap, [item.n]: Math.max(1, Math.min(20, Number(event.target.value) || 1)) })
+                                            }
+                                            title={ar ? 'درجة السؤال' : 'Marks for this question'}
+                                        />
                                         {open ? (
                                             <>
                                                 <button
@@ -544,14 +565,14 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
 
 /* الورقة المصححة بتحتاج نفس شكل الامتحان: مجموعات ودرجات. الأسئلة اللي
    باختيارات تتحسب «اختار»، واللي بإجابة مفتوحة تتحسب «اكتب». */
-function toExam(questions: ReadQ[], label: string, perMark: number, byN: Map<number, KeyEntry>): ExamData {
+function toExam(questions: ReadQ[], label: string, markOf: (n: number) => number, byN: Map<number, KeyEntry>): ExamData {
     const rows: ExamQ[] = questions.map((item) => ({
         n: item.n,
         type: item.options && item.options.length ? 'mcq' : 'short',
         q: item.text || `سؤال ${item.n}`,
         options: item.options && item.options.length ? item.options : undefined,
         answer: (byN.get(item.n)?.answers || []).join(' / '),
-        marks: perMark,
+        marks: markOf(item.n),
     }));
-    return { title: label, grade: '', questions: rows, vocabulary: [], total: rows.length * perMark };
+    return { title: label, grade: '', questions: rows, vocabulary: [], total: rows.reduce((sum, row) => sum + row.marks, 0) };
 }

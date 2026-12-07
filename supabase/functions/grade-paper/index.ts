@@ -20,7 +20,7 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 
 const MAX_BASE64 = 4_500_000;
-const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
+const MODELS = [GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter(
     (name, index, all) => Boolean(name) && all.indexOf(name) === index,
 );
 const TRANSIENT = /high demand|overloaded|temporarily|rate limit|unavailable|exhausted|quota/i;
@@ -45,6 +45,43 @@ function clean(text: unknown, limit = 400): string {
     return value.slice(0, limit);
 }
 
+/* ——— الطابور ———
+   الفري تير بيعدّ الطلبات في الدقيقة، فالتزاحم هو اللي بيكسّره مش الموديل.
+   طلب واحد بس في نفس الوقت، وبين كل طلب وطلب مسافة، ولو جوجل ردّت «استنى كذا ثانية»
+   بنستنى الرقم اللي هي قالته بدل ما نضرب تاني على طول. */
+const MIN_GAP_MS = Number(Deno.env.get('GEMINI_MIN_GAP_MS') || 4500);
+let chain: Promise<unknown> = Promise.resolve();
+let lastCallAt = 0;
+
+function serial<T>(job: () => Promise<T>): Promise<T> {
+    const run = chain.then(async () => {
+        const wait = MIN_GAP_MS - (Date.now() - lastCallAt);
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        try {
+            return await job();
+        } finally {
+            lastCallAt = Date.now();
+        }
+    });
+    chain = run.then(
+        () => undefined,
+        () => undefined,
+    );
+    return run;
+}
+
+/* جوجل بترجّع مدة الانتظار جوه تفاصيل الخطأ (زي "17s"). */
+function retryDelayMs(data: any): number {
+    const details = data?.error?.details;
+    if (Array.isArray(details)) {
+        for (const item of details) {
+            const match = String(item?.retryDelay || '').match(/^(\d+(?:\.\d+)?)s$/);
+            if (match) return Math.min(30000, Math.round(Number(match[1]) * 1000) + 500);
+        }
+    }
+    return 0;
+}
+
 async function ask(image: string, mime: string, prompt: string, temperature = 0): Promise<any> {
     const findings = privacyFindings(prompt);
     if (findings.length) throw new Error(`privacy_blocked: ${findings.join(', ')}`);
@@ -53,11 +90,11 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             modelName,
         )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-            if (attempt) await new Promise((resolve) => setTimeout(resolve, 1200 * attempt));
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, 2500 * attempt));
             let response: Response;
             try {
-                response = await fetch(url, {
+                response = await serial(() => fetch(url, {
                     method: 'POST',
                     headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({
@@ -69,7 +106,7 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
                         ],
                         generationConfig: { temperature, responseMimeType: 'application/json' },
                     }),
-                });
+                }));
             } catch (problem) {
                 last = String((problem as Error)?.message || problem);
                 continue;
@@ -79,7 +116,12 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
                 const message = String(data?.error?.message || response.status);
                 last = `${modelName}: ${message}`;
                 if (response.status === 404) break;
-                if (TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) continue;
+                if (response.status === 429 || TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) {
+                    /* لو جوجل قالت استنى قد إيه، بنستنى قد ما قالت (بحد أقصى نص دقيقة). */
+                    const wait = retryDelayMs(data);
+                    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+                    continue;
+                }
                 throw new Error(`gemini: ${message}`);
             }
             const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
@@ -117,7 +159,8 @@ function openPrompt(): string {
 ${RULES}
 
 ارجع JSON بالشكل ده بالظبط:
-{"page":"<عنوان الصفحة أو الوحدة لو مكتوب>","questions":[{"n":1,"text":"نص السؤال","options":["a","b","c","d"],"answers":["الإجابة أو الإجابات اللي علّمها الطالب"],"readable":true}],"notes":"ملاحظة قصيرة عن جودة الصورة"}
+{"page":"<عنوان الصفحة أو الوحدة لو مكتوب>","questions":[{"n":1,"text":"نص السؤال","options":["a","b","c","d"],"answers":["الإجابة أو الإجابات اللي علّمها الطالب"],"readable":true,"key":["الإجابة الصح"],"confident":true}],"notes":"ملاحظة قصيرة عن جودة الصورة"}
+ولكل سؤال اكتب كمان الإجابة الصح في key (الإجابة أو الاتنين لو السؤال بيطلب اتنين)، ولو مش متأكد من الإجابة الصح خلي confident=false.
 رقم السؤال زي ما هو مكتوب في الصفحة. لو السؤال مش من اختيار من متعدد، سيب options فاضية.`;
 }
 
@@ -243,7 +286,12 @@ Deno.serve(async (request: Request) => {
                 answers: (Array.isArray(item?.answers) ? item.answers : [item?.answer]).map((a: any) => clean(a, 200)).filter(Boolean),
                 readable: item?.readable !== false,
             }));
-            return json({ mode, page: clean(data?.page, 120), questions, notes: clean(data?.notes, 300) });
+            const key = questions.map((item: any) => ({
+                n: item.n,
+                answers: (Array.isArray(item?.key) ? item.key : [item?.key]).map((a: any) => clean(a, 200)).filter(Boolean),
+                confident: item?.confident !== false && item?.readable !== false && (Array.isArray(item?.key) ? item.key.length > 0 : Boolean(item?.key)),
+            }));
+            return json({ mode, page: clean(data?.page, 120), questions, key, notes: clean(data?.notes, 300) });
         }
 
         const questions = (Array.isArray(payload.questions) ? payload.questions : []).slice(0, 60);
