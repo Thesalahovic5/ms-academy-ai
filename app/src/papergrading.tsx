@@ -38,17 +38,109 @@ function pixelateStrip(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
     ctx.imageSmoothingEnabled = true;
 }
 
+/* أول صف فيه رقم سؤال (مربع أحمر في هامش الصفحة): كل اللي فوقه عنوان واسم، وبيتحجب. */
+function firstQuestionRow(data: Uint8ClampedArray, w: number, h: number): number {
+    const limit = Math.floor(h * 0.25);
+    const leftEnd = Math.max(4, Math.floor(w * 0.12));
+    for (let y = 0; y < limit; y += 2) {
+        let leftRed = 0;
+        let midRed = 0;
+        let leftSamples = 0;
+        let midSamples = 0;
+        for (let x = 0; x < w; x += 2) {
+            const i = (y * w + x) * 4;
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            const red = r > 120 && r - g > 60 && r - b > 40;
+            if (x < leftEnd) {
+                leftSamples += 1;
+                if (red) leftRed += 1;
+            } else if (x > w * 0.3 && x < w * 0.7) {
+                midSamples += 1;
+                if (red) midRed += 1;
+            }
+        }
+        const left = leftSamples ? leftRed / leftSamples : 0;
+        const mid = midSamples ? midRed / midSamples : 0;
+        if (left > 0.5 && mid < 0.2) return y;
+    }
+    return Math.floor(h * 0.1);
+}
+
+/* بقع لون غامق أو ملوّن في نص الصفحة (ختم أو لافتة ممكن يكون فيها رقم) بتتحجب. */
+function solidBlocks(data: Uint8ClampedArray, w: number, h: number): [number, number, number, number][] {
+    const cell = 32;
+    const cols = Math.ceil(w / cell);
+    const rows = Math.ceil(h / cell);
+    const solid: boolean[][] = [];
+    for (let cy = 0; cy < rows; cy += 1) {
+        const line: boolean[] = [];
+        for (let cx = 0; cx < cols; cx += 1) {
+            let colored = 0;
+            let samples = 0;
+            for (let y = cy * cell; y < Math.min(h, (cy + 1) * cell); y += 4) {
+                for (let x = cx * cell; x < Math.min(w, (cx + 1) * cell); x += 4) {
+                    const i = (y * w + x) * 4;
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+                    const max = Math.max(r, g, b);
+                    const min = Math.min(r, g, b);
+                    samples += 1;
+                    if (max < 100 || max - min > 60) colored += 1;
+                }
+            }
+            line.push(samples > 0 && colored / samples >= 0.85);
+        }
+        solid.push(line);
+    }
+    const boxes: [number, number, number, number][] = [];
+    for (let cy = 0; cy < rows; cy += 1) {
+        let cx = 0;
+        while (cx < cols) {
+            if (!solid[cy][cx]) {
+                cx += 1;
+                continue;
+            }
+            const startX = cx;
+            while (cx < cols && solid[cy][cx]) cx += 1;
+            const x0 = startX * cell;
+            const x1 = Math.min(w, cx * cell);
+            const y0 = cy * cell;
+            let y1 = Math.min(h, (cy + 1) * cell);
+            for (let k = cy + 1; k < rows; k += 1) {
+                let full = true;
+                for (let j = startX; j < cx; j += 1) if (!solid[k][j]) full = false;
+                if (!full) break;
+                y1 = Math.min(h, (k + 1) * cell);
+            }
+            const bw = x1 - x0;
+            const bh = y1 - y0;
+            if (bw >= w * 0.1 && bw <= w * 0.6 && bh >= h * 0.015 && bh <= h * 0.12) boxes.push([x0, y0, x1, y1]);
+        }
+    }
+    return boxes;
+}
+
 function redact(canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;
+    let data: Uint8ClampedArray | null = null;
+    try {
+        data = ctx.getImageData(0, 0, w, h).data;
+    } catch (_problem) {
+        data = null;
+    }
+    /* فوق: من أول الصفحة لحد أول رقم سؤال (عنوان الكتاب وخانة الاسم واسم الطالب بالإيد). */
+    const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.25), firstQuestionRow(data, w, h))) : Math.round(h * 0.1);
     let ranges: [number, number][] = [
-        [0, Math.round(h * 0.1)],
+        [0, topEnd],
         [Math.round(h * 0.95), h],
     ];
-    try {
-        const data = ctx.getImageData(0, 0, w, h).data;
+    if (data) {
         let runStart = -1;
         for (let y = 0; y < h; y += 2) {
             let solid = 0;
@@ -72,8 +164,6 @@ function redact(canvas: HTMLCanvasElement) {
             }
         }
         if (runStart >= 0) ranges.push([runStart, h]);
-    } catch (_problem) {
-        /* لو مقدرناش نقرا البكسلات، الشرطين الثابتين فوق بيفضلوا شغالين */
     }
     ranges.sort((a, b) => a[0] - b[0]);
     const merged: [number, number][] = [];
@@ -83,8 +173,29 @@ function redact(canvas: HTMLCanvasElement) {
         else merged.push([range[0], range[1]]);
     });
     const covered = merged.reduce((sum, [a, b]) => sum + (b - a), 0);
-    const final = covered > h * 0.4 ? ([[0, Math.round(h * 0.1)], [Math.round(h * 0.95), h]] as [number, number][]) : merged;
+    const final = covered > h * 0.4 ? ([[0, topEnd], [Math.round(h * 0.95), h]] as [number, number][]) : merged;
     final.forEach(([a, b]) => pixelateStrip(ctx, canvas, a, b - a));
+    /* أي بقعة لون في نص الصفحة (ختم/لافتة) بتتحجب كمان. */
+    if (data) {
+        solidBlocks(data, w, h).forEach(([x0, y0, x1, y1]) => {
+            if (y0 < topEnd || y1 > h * 0.95) return;
+            const pad = 6;
+            const sx = Math.max(0, x0 - pad);
+            const sy = Math.max(0, y0 - pad);
+            const sw = Math.min(w, x1 + pad) - sx;
+            const sh = Math.min(h, y1 + pad) - sy;
+            if (sw <= 1 || sh <= 1) return;
+            const strip = document.createElement('canvas');
+            strip.width = Math.max(1, Math.round(sw / PIXEL));
+            strip.height = Math.max(1, Math.round(sh / PIXEL));
+            const sctx = strip.getContext('2d');
+            if (!sctx) return;
+            sctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, strip.width, strip.height);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(strip, 0, 0, strip.width, strip.height, sx, sy, sw, sh);
+            ctx.imageSmoothingEnabled = true;
+        });
+    }
 }
 
 /* بنصغّر الصورة قبل ما تروح للموديل: أسرع، وأرخص، وبعد الحجب. */
@@ -438,9 +549,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                     : 'Photograph the student paper. The app reads the questions and the student answers, works out the key for you to confirm once, then grades and prints the sheet.'}
             </p>
             <p className="ms-note">
-                {ar
-                    ? 'الخصوصية: قبل ما الصورة تتبعت لأي موديل، البرنامج بيحجب شريط العنوان فوق (اسم المدرس أو المدرسة) وشريط التوقيع تحت (الاسم والتليفون) وأي شريط اسم بيقطع الصفحة. الصورة الأصلية ماتتحفظش ولا بتتسجل في القاعدة — بتتقرا في الذاكرة وخلاص.'
-                    : 'Privacy: before any image goes to a model the app blocks the header strip (teacher or school name), the footer strip (name and phone) and any name band across the page. The original photo is never stored or written to the database.'}
+                {ar ? 'الأسماء والأرقام بتتحجب قبل ما الصورة تتبعت، والاسكان مش بيتحفظ.' : 'Names and numbers are blocked before the photo is sent, and the scan is never stored.'}
             </p>
 
             <input
