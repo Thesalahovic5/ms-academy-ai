@@ -135,7 +135,8 @@ function redact(canvas: HTMLCanvasElement) {
         data = null;
     }
     /* فوق: من أول الصفحة لحد أول رقم سؤال (عنوان الكتاب وخانة الاسم واسم الطالب بالإيد). */
-    const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.25), firstQuestionRow(data, w, h))) : Math.round(h * 0.1);
+    /* سقف 12%: أول سؤال بيبدأ عند حوالي 12% من الصفحة، فأي حاجة أكتر من كده بتبدأ تاكل أسئلة حقيقية. */
+    const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.12), firstQuestionRow(data, w, h))) : Math.round(h * 0.11);
     let ranges: [number, number][] = [
         [0, topEnd],
         [Math.round(h * 0.97), h],
