@@ -277,6 +277,9 @@ export async function decideApproval(id: string, verdict: 'approved' | 'rejected
 /* بعد الموافقة بس: الملفات الجاهزة بتتكتب في deliveries بحالة requested.
    البرنامج مابيبعتش واتساب؛ اللي بيقرا الصفوف دي ويبعتها هو الجسر. */
 async function queueDelivery(jobId: string): Promise<void> {
+    /* لو الصفوف اتكتبت قبل كده (دوس موافقة مرتين، أو الصفحة اتعملها refresh)، مانكررش التسليم. */
+    const already = await rest<{ id: string }[]>(`deliveries?job_id=eq.${encodeURIComponent(jobId)}&select=id&limit=1`);
+    if (already.length) return;
     const outs = await rest<{ content: string }[]>(`outputs?job_id=eq.${encodeURIComponent(jobId)}&is_final=is.true&select=content&limit=1`);
     if (!outs.length) return;
     const text = outs[0].content;
@@ -299,10 +302,27 @@ async function queueDelivery(jobId: string): Promise<void> {
     });
 }
 
-export type DeliveryRow = { id: string; job_id: string; file_name: string; status: 'requested' | 'sent' | 'failed'; error: string | null; sent_at: string | null };
+/* حالة التسليم بقت بتتكلم بصراحة: مطلوب → اتجهز للإرسال → اتبعت.
+   «sent» معناها إن الرسالة خرجت فعلًا برقم رسالة من المزوّد، مش إن الملف اتجهز. */
+export type DeliveryStatus = 'requested' | 'ready_to_send' | 'sent' | 'failed';
+
+export type DeliveryRow = {
+    id: string;
+    job_id: string;
+    file_name: string;
+    status: DeliveryStatus;
+    error: string | null;
+    sent_at: string | null;
+    ready_at: string | null;
+    provider_message_id: string | null;
+    attempts: number | null;
+    created_at: string;
+};
 
 export async function listDeliveries(): Promise<DeliveryRow[]> {
-    return rest<DeliveryRow[]>('deliveries?select=id,job_id,file_name,status,error,sent_at&order=created_at.desc&limit=30');
+    return rest<DeliveryRow[]>(
+        'deliveries?select=id,job_id,file_name,status,error,sent_at,ready_at,provider_message_id,attempts,created_at&order=created_at.desc&limit=60',
+    );
 }
 
 /* ——— الحضور: بيتسجل في القاعدة لكل يوم ——— */
@@ -464,4 +484,99 @@ export async function confirmFee(id: string): Promise<void> {
 
 export async function deleteFee(id: string): Promise<void> {
     await rest(`student_fees?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}
+
+/* ——— تصحيح الأوراق: الدرجة بتتحسب في الكود، والصف بيتحفظ في القاعدة ——— */
+
+export type GradeMark = { n: number; correct: boolean; marks: number; answer: string };
+
+export type GradeRow = {
+    id: string;
+    student_id: string | null;
+    student_name: string;
+    exam_title: string;
+    exam_total: number;
+    score: number;
+    marks: GradeMark[];
+    note: string | null;
+    graded_at: string;
+};
+
+export async function listGrades(): Promise<GradeRow[]> {
+    const rows = await rest<any[]>('grades?select=*&order=graded_at.desc&limit=300');
+    return rows.map((row) => ({
+        id: row.id,
+        student_id: row.student_id || null,
+        student_name: String(row.student_name || ''),
+        exam_title: String(row.exam_title || ''),
+        exam_total: Number(row.exam_total || 0),
+        score: Number(row.score || 0),
+        marks: Array.isArray(row.marks) ? row.marks : [],
+        note: row.note || null,
+        graded_at: String(row.graded_at || row.created_at || ''),
+    }));
+}
+
+export async function addGrade(input: {
+    student_id: string | null;
+    student_name: string;
+    exam_title: string;
+    exam_total: number;
+    score: number;
+    marks: GradeMark[];
+    note: string;
+}): Promise<void> {
+    await rest('grades', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({
+            student_id: input.student_id || null,
+            student_name: input.student_name.trim(),
+            exam_title: input.exam_title,
+            exam_total: input.exam_total,
+            score: input.score,
+            marks: input.marks,
+            note: input.note || null,
+        }),
+    });
+}
+
+export async function deleteGrade(id: string): Promise<void> {
+    await rest(`grades?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}
+
+/* ——— التذكيرات: محفوظة في القاعدة، مش على الجهاز ——— */
+
+export type ReminderRow = {
+    id: string;
+    title: string;
+    due_date: string;
+    due_time: string | null;
+    done: boolean;
+    done_at: string | null;
+    created_at: string;
+};
+
+export async function listReminders(): Promise<ReminderRow[]> {
+    return rest<ReminderRow[]>('reminders?select=id,title,due_date,due_time,done,done_at,created_at&order=due_date.asc&limit=200');
+}
+
+export async function addReminder(title: string, dueDate: string, dueTime: string): Promise<void> {
+    await rest('reminders', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ title: title.trim(), due_date: dueDate, due_time: dueTime || null }),
+    });
+}
+
+export async function setReminderDone(id: string, done: boolean): Promise<void> {
+    await rest(`reminders?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ done, done_at: done ? new Date().toISOString() : null }),
+    });
+}
+
+export async function deleteReminder(id: string): Promise<void> {
+    await rest(`reminders?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
 }

@@ -52,13 +52,25 @@ export function DocumentsScreen({ lang }: { lang: Lang }) {
     };
     useEffect(load, [signedIn]);
 
+    /* حالة التسليم بتتكلم بصراحة: «اتبعت» بس لما الرسالة تخرج فعلًا برقم رسالة من المزوّد.
+       الملف اللي اتجهز ولسه ماطلعش اسمه «مستني الإرسال»، ومش بنقول اتبعت لمجرد إنه اتحوّل PDF. */
+    const STATUS_TEXT: Record<string, { ar: string; en: string }> = {
+        requested: { ar: 'مطلوب — مستني الجسر يجهزه', en: 'requested — waiting for the bridge to prepare it' },
+        ready_to_send: { ar: 'اتجهز ومستني الإرسال على واتساب', en: 'prepared, waiting for the WhatsApp send' },
+        sent: { ar: 'اتبعت على واتساب', en: 'sent to WhatsApp' },
+        failed: { ar: 'التسليم فشل', en: 'delivery failed' },
+    };
+
     const deliveryOf = (jobId: string) => {
         const own = deliveries.filter((item) => item.job_id === jobId);
         if (!own.length) return ar ? 'لسه ماتطلبش تسليمه' : 'delivery not requested';
-        if (own.every((item) => item.status === 'sent')) return ar ? 'اتبعت على واتساب' : 'sent to WhatsApp';
         if (own.some((item) => item.status === 'failed')) return ar ? 'التسليم فشل' : 'delivery failed';
-        return ar ? 'التسليم مستني (لسه ماتبعتش)' : 'delivery waiting (not sent yet)';
+        if (own.every((item) => item.status === 'sent')) return ar ? 'اتبعت على واتساب' : 'sent to WhatsApp';
+        if (own.some((item) => item.status === 'ready_to_send')) return ar ? 'اتجهز ومستني الإرسال على واتساب' : 'prepared, waiting for the WhatsApp send';
+        return ar ? 'التسليم مطلوب (لسه ماتبعتش)' : 'delivery requested (not sent yet)';
     };
+
+    const deliveryRows = (jobId: string) => deliveries.filter((item) => item.job_id === jobId);
 
     return (
         <div className="ms-page">
@@ -101,6 +113,22 @@ export function DocumentsScreen({ lang }: { lang: Lang }) {
                                     <p className="ms-bank-unit">
                                         {new Date(doc.created_at).toLocaleString('ar-EG')} · {deliveryOf(doc.job_id)}
                                     </p>
+                                    {deliveryRows(doc.job_id).length ? (
+                                        <div className="ms-delivery">
+                                            {deliveryRows(doc.job_id).map((row) => (
+                                                <div className="ms-delivery-row" key={row.id}>
+                                                    <span className="ms-delivery-file">{row.file_name}</span>
+                                                    <span className={`ms-delivery-state is-${row.status}`}>
+                                                        {STATUS_TEXT[row.status] ? STATUS_TEXT[row.status][ar ? 'ar' : 'en'] : row.status}
+                                                    </span>
+                                                    {row.status === 'sent' && row.sent_at ? (
+                                                        <span className="ms-delivery-meta">{new Date(row.sent_at).toLocaleString('ar-EG')}</span>
+                                                    ) : null}
+                                                    {row.status === 'failed' && row.error ? <span className="ms-delivery-meta">{row.error}</span> : null}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
                                     <div className="ms-row-actions">
                                         {exam ? (
                                             <>

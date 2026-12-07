@@ -409,3 +409,51 @@ export function docHtml(title: string, markdown: string): string {
 
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(docTitle)}<div class="gdoc">${render}</div></body></html>`;
 }
+
+/* ——— الورقة المصححة: علامة بالأحمر جنب كل سؤال، إجابة الطالب، والدرجة مكتوبة على الورقة.
+   نفس تصميم الورقة الأصلية، والدرجة بتتحسب في الكود قبل ما تتبني هنا. ——— */
+export type GradeMark = { n: number; correct: boolean; marks: number; answer: string };
+export type GradeData = { studentName: string; marks: GradeMark[]; score: number; note?: string };
+
+const GRADE_CSS = `
+.gmark { position: relative; padding-inline-start: 20px; }
+.gmark-sign { position: absolute; inset-inline-start: 0; top: 0; font-weight: 900; font-size: 15px; color: #b3122f; }
+.gstud { font-size: 13px; margin-top: 3px; color: #222; }
+.gstud b { font-weight: 800; }
+.gpts { color: #b3122f; font-weight: 800; margin-inline-start: 6px; }
+.gscore { color: #b3122f; font-weight: 900; font-size: 15px; }
+.gscorebig { border: 2px solid #b3122f; border-radius: 8px; padding: 6px 10px; margin: 8px 0; font-weight: 900; color: #b3122f; display: flex; justify-content: space-between; }
+.gnote-teacher { border: 1px dashed #b3122f; border-radius: 8px; padding: 7px 10px; margin-top: 10px; font-size: 13px; }
+`;
+
+export function gradedHtml(exam: ExamData, grade: GradeData): string {
+    const byN = new Map(grade.marks.map((mark) => [mark.n, mark]));
+    const groups: { type: string; items: ExamQ[] }[] = [];
+    exam.questions.forEach((item) => {
+        const last = groups[groups.length - 1];
+        if (last && last.type === item.type) last.items.push(item);
+        else groups.push({ type: item.type, items: [item] });
+    });
+    const body = groups
+        .map((group, gi) => {
+            const marks = group.items.reduce((n, item) => n + item.marks, 0);
+            const rows = group.items
+                .map((item, i) => {
+                    const mark = byN.get(item.n);
+                    const ok = Boolean(mark && mark.correct);
+                    const given = mark && mark.answer ? mark.answer : '—';
+                    const opts = item.options && item.options.length
+                        ? `<div class="gopts">${item.options.map((o, k) => `<span>${'abcd'[k] || k + 1}) ${esc(o)}</span>`).join('')}</div>`
+                        : '';
+                    const gained = ok ? item.marks : 0;
+                    return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud">إجابة الطالب: <b>${esc(given)}</b><span class="gpts">(${gained}/${item.marks})</span></div><div class="gans">Answer: ${esc(item.answer)}</div></div>`;
+                })
+                .join('');
+            return `<div class="gh"><span>Question ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;
+        })
+        .join('');
+    const title = `${exam.title} — ورقة مصححة`;
+    const info = `<div class="ginfo"><span>Name: ${esc(grade.studentName || '—')}</span><span>Class: ...........</span><span class="gscore">الدرجة: ${grade.score} / ${exam.total}</span></div>`;
+    const note = grade.note ? `<div class="gnote-teacher">ملاحظة المدرس: ${esc(grade.note)}</div>` : '';
+    return `<!DOCTYPE html><html lang="en" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAPER_CSS}${GRADE_CSS}</style></head><body>${head(title)}${info}<div class="gscorebig"><span>الدرجة النهائية</span><span>${grade.score} / ${exam.total}</span></div>${exam.grade ? `<div class="gnote">${esc(exam.grade)}</div>` : ''}${body}${note}</body></html>`;
+}

@@ -1043,3 +1043,57 @@ body { background: #060b1c; }
     .ms-mobile-more-item .ms-icon { width: 16px; height: 16px; flex: none; }
 }
 .ms-input { box-sizing: border-box; max-width: 100%; }
+
+/* ——— تصحيح الأوراق ——— */
+.ms-score-bar {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 10px 0 6px;
+    padding: 10px 14px;
+    border: 1.5px solid rgba(179, 18, 47, 0.55);
+    border-radius: 14px;
+    background: rgba(179, 18, 47, 0.12);
+}
+.ms-score-value { font-size: 24px; font-weight: 800; color: #ffd9e0; }
+.ms-score-label { font-size: 13px; color: #cbd7f2; }
+.ms-grade-q { border-inline-start: 3px solid transparent; }
+.ms-grade-q.is-ok { border-inline-start-color: #2fbf71; }
+.ms-grade-q.is-bad { border-inline-start-color: #e0455f; }
+.ms-grade-sign { color: #ff5c74; font-weight: 900; font-size: 16px; }
+.ms-grade-q.is-ok .ms-grade-sign { color: #4fd18b; }
+.ms-card-due { border-color: rgba(224, 69, 95, 0.55); }
+
+/* ——— حالة التسليم ——— */
+.ms-delivery { display: grid; gap: 4px; margin: 6px 0 4px; }
+.ms-delivery-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 11.5px; }
+.ms-delivery-file { color: #cbd7f2; }
+.ms-delivery-state { font-weight: 700; }
+.ms-delivery-state.is-requested { color: #c9b26a; }
+.ms-delivery-state.is-ready_to_send { color: #7fc8ff; }
+.ms-delivery-state.is-sent { color: #4fd18b; }
+.ms-delivery-state.is-failed { color: #ff7a8c; }
+.ms-delivery-meta { color: #8698bd; }
+
+/* ——— الشريط السفلي في الموبايل: ثابت تحت زي ما هو متوقع ——— */
+@media (max-width: 900px) {
+    .ms-mobile-nav {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        z-index: 60;
+        border-bottom: 0;
+        border-top: 1px solid var(--ms-line);
+        background: rgba(6, 11, 28, 0.97);
+        padding-bottom: calc(7px + env(safe-area-inset-bottom, 0px));
+    }
+    .ms-mobile-more {
+        position: fixed;
+        inset-inline: 0;
+        bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+        z-index: 59;
+        max-height: 60vh;
+        overflow-y: auto;
+    }
+    .ms-main { padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+}
