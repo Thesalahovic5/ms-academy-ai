@@ -1110,11 +1110,25 @@ export async function submitJobLive(
         startError = problem instanceof DbError ? problem.message : 'no_response';
     });
 
+    let signature = '';
+    let still = 0;
     for (let round = 0; round < 60; round += 1) {
         await new Promise((resolve) => setTimeout(resolve, 4000));
         try {
             const job = await readJob(jobId);
             if (!job) continue;
+            /* لو الشغل واقف مكانه نص دقيقة، بنخبط الدالة تاني — ساعات النداء اللي بينادي
+               نفسه بيضيع، والمالك مش المفروض يستنى أو يعمل حاجة. */
+            const now = `${job.status}|${job.attempts ?? 0}|${job.note ?? ''}`;
+            if (now === signature) still += 1;
+            else {
+                signature = now;
+                still = 0;
+            }
+            if (still >= 8) {
+                still = 0;
+                startJob(base, jobId).catch(() => undefined);
+            }
             if (job.status === 'ready_for_approval' || job.status === 'approved') {
                 const text = await finalOutput(jobId);
                 const exam = text ? parseExam(text) : null;
