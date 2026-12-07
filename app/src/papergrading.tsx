@@ -394,13 +394,13 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unsure ? '؟' : '✓'}</b>
-                                            {` ${item.n}. ${item.text}`}
+                                            <span dir="ltr">{`${item.n}. ${item.text}`}</span>
                                         </span>
                                         {unsure ? <span className="ms-kind">{ar ? 'مش متأكد' : 'unsure'}</span> : null}
                                     </div>
                                     {item.options && item.options.length ? (
-                                        <p className="ms-bank-unit">
-                                            {item.options.map((option, index) => `${'abcd'[index] || index + 1}) ${option}`).join('   ')}
+                                        <p className="ms-bank-unit" dir="ltr">
+                                            {item.options.map((option, index) => `${'abcdef'[index] || index + 1}) ${option}`).join('   ')}
                                         </p>
                                     ) : null}
                                     <div className="ms-row-actions">
@@ -469,13 +469,13 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unresolved(item) ? '؟' : ok ? '✓' : '✗'}</b>
-                                            {` ${item.n}. ${item.text}`}
+                                            <span dir="ltr">{`${item.n}. ${item.text}`}</span>
                                         </span>
                                         {!item.readable ? <span className="ms-kind">{ar ? 'مش واضح' : 'unclear'}</span> : null}
                                     </div>
                                     {item.options && item.options.length ? (
-                                        <p className="ms-bank-unit">
-                                            {item.options.map((option, index) => `${'abcd'[index] || index + 1}) ${option}`).join('   ')}
+                                        <p className="ms-bank-unit" dir="ltr">
+                                            {item.options.map((option, index) => `${'abcdef'[index] || index + 1}) ${option}`).join('   ')}
                                         </p>
                                     ) : null}
                                     <div className="ms-row-actions">
