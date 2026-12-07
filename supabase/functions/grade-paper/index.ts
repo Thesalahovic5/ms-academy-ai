@@ -86,6 +86,7 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
     const findings = privacyFindings(prompt);
     if (findings.length) throw new Error(`privacy_blocked: ${findings.join(', ')}`);
     let last = '';
+    const tried: string[] = [];
     for (const modelName of MODELS) {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             modelName,
@@ -115,6 +116,7 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
             if (!response.ok) {
                 const message = String(data?.error?.message || response.status);
                 last = `${modelName}: ${message}`;
+                tried.push(`${modelName} ${response.status}: ${message.slice(0, 90)}`);
                 if (response.status === 404) break;
                 if (response.status === 429 || TRANSIENT_STATUS.has(response.status) || TRANSIENT.test(message)) {
                     /* لو جوجل قالت استنى قد إيه، بنستنى قد ما قالت (بحد أقصى نص دقيقة). */
@@ -127,6 +129,7 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
             const text = (data.candidates?.[0]?.content?.parts || []).map((part: any) => part.text || '').join('').trim();
             if (!text) {
                 last = `${modelName}: empty`;
+                tried.push(`${modelName}: empty reply`);
                 continue;
             }
             const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -135,12 +138,19 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
             } catch (_problem) {
                 const start = cleaned.indexOf('{');
                 const end = cleaned.lastIndexOf('}');
-                if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+                if (start >= 0 && end > start) {
+                    try {
+                        return JSON.parse(cleaned.slice(start, end + 1));
+                    } catch (_again) {
+                        /* رد الموديل مش JSON سليم — بنجرّب تاني بدل ما نرمي خطأ للمالك */
+                    }
+                }
                 last = 'not json';
+                tried.push(`${modelName}: مش JSON سليم`);
             }
         }
     }
-    throw new Error(`busy: ${last.slice(0, 160)}`);
+    throw new Error(`busy: ${(tried.length ? tried.join(' | ') : last).slice(0, 400)}`);
 }
 
 const RULES = `قواعد لازم تلتزم بها حرفيًا:
@@ -286,8 +296,10 @@ Deno.serve(async (request: Request) => {
                 answers: (Array.isArray(item?.answers) ? item.answers : [item?.answer]).map((a: any) => clean(a, 200)).filter(Boolean),
                 readable: item?.readable !== false,
             }));
-            const key = questions.map((item: any) => ({
-                n: item.n,
+            /* المفتاح بيتقرا من رد الموديل الخام (questions بعد التنضيف مافيهاش key). */
+            const raw = Array.isArray(data?.questions) ? data.questions : [];
+            const key = raw.map((item: any, index: number) => ({
+                n: Number(item?.n || index + 1),
                 answers: (Array.isArray(item?.key) ? item.key : [item?.key]).map((a: any) => clean(a, 200)).filter(Boolean),
                 confident: item?.confident !== false && item?.readable !== false && (Array.isArray(item?.key) ? item.key.length > 0 : Boolean(item?.key)),
             }));

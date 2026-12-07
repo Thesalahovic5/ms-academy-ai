@@ -93,11 +93,8 @@ function explain(problem: unknown, ar: boolean): string {
     if (/privacy_blocked/i.test(message)) {
         return ar ? 'الصورة فيها رقم تليفون أو إيميل. قصّه وصوّر تاني.' : 'The photo has a phone number or email in it. Crop it and try again.';
     }
-    return message
-        ? `${ar ? 'حصلت مشكلة: ' : 'Problem: '}${message.slice(0, 160)}`
-        : ar
-          ? 'حصلت مشكلة غير متوقعة. جرّب تاني.'
-          : 'Something went wrong. Try again.';
+    /* أي خطأ تقني مش مفهوم للمالك مبيطلعش على الشاشة بنصه الخام. */
+    return ar ? 'حصلت مشكلة في القراية. جرّب تاني — لو تكررت صوّر الورقة أوضح.' : 'Something went wrong while reading. Try again; if it repeats, take a clearer photo.';
 }
 
 export function PhotoGrading({ lang }: { lang: Lang }) {
