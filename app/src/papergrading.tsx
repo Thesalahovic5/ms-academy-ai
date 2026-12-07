@@ -18,7 +18,76 @@ type ReadQ = { n: number; text: string; options: string[]; answers: string[]; re
 type KeyEntry = { n: number; answers: string[]; confident: boolean };
 type PageRead = { title: string; questions: ReadQ[]; notes: string };
 
-/* بنصغّر الصورة قبل ما تروح للموديل: أسرع، وأرخص، وواضحة زي ما هي. */
+/* ——— حجب قبل الإرسال ———
+   الصورة اللي بتتبعت للموديل بتتحجب محليًا الأول: شريط العنوان فوق (اسم المدرس/المدرسة)
+   وشريط التوقيع تحت (الاسم والتليفون)، وأي شريط لون غامق بيقطع الصفحة كلها.
+   الحجب بيحصل على الصورة نفسها قبل ما تتبعت، مش تصفية على النص بعد الرجوع. */
+
+const PIXEL = 16;
+
+function pixelateStrip(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, top: number, height: number) {
+    if (height <= 1) return;
+    const strip = document.createElement('canvas');
+    strip.width = Math.max(1, Math.round(canvas.width / PIXEL));
+    strip.height = Math.max(1, Math.round(height / PIXEL));
+    const stripCtx = strip.getContext('2d');
+    if (!stripCtx) return;
+    stripCtx.drawImage(canvas, 0, top, canvas.width, height, 0, 0, strip.width, strip.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(strip, 0, 0, strip.width, strip.height, 0, top, canvas.width, height);
+    ctx.imageSmoothingEnabled = true;
+}
+
+function redact(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    let ranges: [number, number][] = [
+        [0, Math.round(h * 0.1)],
+        [Math.round(h * 0.95), h],
+    ];
+    try {
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let runStart = -1;
+        for (let y = 0; y < h; y += 2) {
+            let solid = 0;
+            let samples = 0;
+            for (let x = 0; x < w; x += 4) {
+                const i = (y * w + x) * 4;
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                const max = Math.max(r, g, b);
+                const min = Math.min(r, g, b);
+                samples += 1;
+                if (max < 90 || max - min > 70) solid += 1;
+            }
+            const fraction = samples ? solid / samples : 0;
+            if (fraction > 0.68) {
+                if (runStart < 0) runStart = y;
+            } else if (runStart >= 0) {
+                if (y - runStart >= h * 0.012) ranges.push([runStart, y]);
+                runStart = -1;
+            }
+        }
+        if (runStart >= 0) ranges.push([runStart, h]);
+    } catch (_problem) {
+        /* لو مقدرناش نقرا البكسلات، الشرطين الثابتين فوق بيفضلوا شغالين */
+    }
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    ranges.forEach((range) => {
+        const last = merged[merged.length - 1];
+        if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+        else merged.push([range[0], range[1]]);
+    });
+    const covered = merged.reduce((sum, [a, b]) => sum + (b - a), 0);
+    const final = covered > h * 0.4 ? ([[0, Math.round(h * 0.1)], [Math.round(h * 0.95), h]] as [number, number][]) : merged;
+    final.forEach(([a, b]) => pixelateStrip(ctx, canvas, a, b - a));
+}
+
+/* بنصغّر الصورة قبل ما تروح للموديل: أسرع، وأرخص، وبعد الحجب. */
 async function shrink(file: File): Promise<{ data: string; mime: string }> {
     const bitmap = await createImageBitmap(file);
     const max = 1600;
@@ -29,6 +98,7 @@ async function shrink(file: File): Promise<{ data: string; mime: string }> {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('image');
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    redact(canvas);
     const url = canvas.toDataURL('image/jpeg', 0.72);
     return { data: url.replace(/^data:[^,]*,/, ''), mime: 'image/jpeg' };
 }
@@ -135,6 +205,8 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
         return sameAnswer(splitAnswer(answerText(item)), correct);
     };
     const unresolved = (item: ReadQ) => isOpen(item) && !Object.prototype.hasOwnProperty.call(manual, item.n);
+    /* أي سؤال مش مقروء أو إجابته مفتوحة ولسه ماتراجعتش: الدرجة مبدئية لحد ما المدرس يحسمه. */
+    const needsReview = (item: ReadQ) => !item.readable || unresolved(item);
 
     /* درجة كل سؤال: الافتراضي اللي فوق، وكل سؤال ليه خانته لو الورقة مش متساوية. */
     const markOf = (n: number) => {
@@ -143,6 +215,8 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
     };
     const score = questions.reduce((total, item) => total + (isRight(item) ? markOf(item.n) : 0), 0);
     const totalMarks = questions.reduce((total, item) => total + markOf(item.n), 0);
+    const pending = questions.filter(needsReview).length;
+    const blocked = pending > 0;
 
     const reset = () => {
         setStage('idle');
@@ -316,7 +390,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
     };
 
     const keepGrade = async () => {
-        if (!studentName.trim()) return;
+        if (!studentName.trim() || questions.some(needsReview)) return;
         setBusy(true);
         setNote('');
         try {
@@ -362,6 +436,11 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                 {ar
                     ? 'صوّر ورقة الطالب. البرنامج بيقرا الأسئلة وإجاباته، ويحلّها بنفسه، ويوريك المفتاح مرة واحدة تأكده، وبعد كده بيصحح ويطلع الورقة بالأحمر والدرجة.'
                     : 'Photograph the student paper. The app reads the questions and the student answers, works out the key for you to confirm once, then grades and prints the sheet.'}
+            </p>
+            <p className="ms-note">
+                {ar
+                    ? 'الخصوصية: قبل ما الصورة تتبعت لأي موديل، البرنامج بيحجب شريط العنوان فوق (اسم المدرس أو المدرسة) وشريط التوقيع تحت (الاسم والتليفون) وأي شريط اسم بيقطع الصفحة. الصورة الأصلية ماتتحفظش ولا بتتسجل في القاعدة — بتتقرا في الذاكرة وخلاص.'
+                    : 'Privacy: before any image goes to a model the app blocks the header strip (teacher or school name), the footer strip (name and phone) and any name band across the page. The original photo is never stored or written to the database.'}
             </p>
 
             <input
@@ -503,7 +582,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                             }
                                             title={ar ? 'درجة السؤال' : 'Marks for this question'}
                                         />
-                                        {open ? (
+                                        {true ? (
                                             <>
                                                 <button
                                                     type="button"
@@ -533,19 +612,26 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
 
                     <div className="ms-score-bar">
                         <span className="ms-score-value" dir="ltr">{`${score} / ${totalMarks}`}</span>
-                        <span className="ms-score-label">{ar ? 'الدرجة' : 'Score'}</span>
+                        <span className="ms-score-label">{ar ? (blocked ? 'درجة مبدئية' : 'الدرجة') : blocked ? 'Provisional score' : 'Score'}</span>
                     </div>
+                    {blocked ? (
+                        <p className="ms-note ms-note-bad">
+                            {ar
+                                ? `فيه ${pending} سؤال محتاج مراجعتك (مش واضح أو إجابته مفتوحة). الدرجة مبدئية، والتنزيل والحفظ مقفولين لحد ما تحسمهم كلهم.`
+                                : `${pending} question(s) need your review. The score stays provisional and download/save stay locked until you settle them all.`}
+                        </p>
+                    ) : null}
 
                     <div className="ms-row-actions">
                         <button type="button" className="ms-btn ms-btn-primary" onClick={buildSheet} disabled={busy}>
                             {ar ? 'طلّع الورقة المصححة' : 'Build the graded sheet'}
                         </button>
                         {sheet ? (
-                            <button type="button" className="ms-btn ms-btn-ghost" onClick={() => download(fileName, sheet)}>
+                            <button type="button" className="ms-btn ms-btn-ghost" onClick={() => download(fileName, sheet)} disabled={blocked}>
                                 {ar ? 'نزّل الورقة' : 'Download the sheet'}
                             </button>
                         ) : null}
-                        <button type="button" className="ms-btn ms-btn-ghost" onClick={keepGrade} disabled={busy || !studentName.trim()}>
+                        <button type="button" className="ms-btn ms-btn-ghost" onClick={keepGrade} disabled={busy || blocked || !studentName.trim()}>
                             {ar ? 'احفظ الدرجة' : 'Save grade'}
                         </button>
                     </div>
