@@ -14,7 +14,7 @@ import { addGrade, callFunction, listStudents, PaperKeyRow, readPaperKey, savePa
 import { ExamData, ExamQ, GradeMark, gradedHtml } from './examdoc';
 import { sameAnswer, splitAnswer } from './answers';
 
-type ReadQ = { n: number; label: number; text: string; options: string[]; answers: string[]; readable: boolean };
+type ReadQ = { n: number; label: number; part: number; text: string; options: string[]; answers: string[]; readable: boolean };
 type KeyEntry = { n: number; answers: string[]; confident: boolean };
 type PageRead = { title: string; questions: ReadQ[]; notes: string };
 
@@ -238,6 +238,20 @@ function mergeQuestions(pages: PageRead[]): ReadQ[] {
     return [...map.values()].sort((a, b) => a.n - b.n);
 }
 
+/* الورقة اللي بترقّم من جديد في كل صفحة: بنعرض «صفحة 2 — سؤال 3» بدل رقم متكرر. */
+function hasRepeatedNumbers(questions: ReadQ[]): boolean {
+    const seen = new Set<number>();
+    return questions.some((item) => {
+        if (seen.has(item.label)) return true;
+        seen.add(item.label);
+        return false;
+    });
+}
+
+function numberText(item: ReadQ, repeated: boolean): string {
+    return repeated ? `صفحة ${item.part} — سؤال ${item.label}` : String(item.label || item.n);
+}
+
 /* عنوان الورقة من الصفحة، من غير أي اسم مدرس أو رقم تليفون يبان على ورقة الطالب. */
 function safeTitle(pages: PageRead[]): string {
     const first = pages.map((page) => page.title).find(Boolean) || '';
@@ -308,6 +322,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
     const [busy, setBusy] = useState(false);
 
     const questions = useMemo(() => mergeQuestions(pages), [pages]);
+    const repeated = useMemo(() => hasRepeatedNumbers(questions), [questions]);
     const byN = useMemo(() => {
         const map = new Map<number, KeyEntry>();
         key.forEach((row) => map.set(row.n, row));
@@ -388,6 +403,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                     questions: (Array.isArray(data?.questions) ? data!.questions : []).map((item) => ({
                         n: base + Number(item?.n || 0),
                         label: Number(item?.n || 0),
+                        part: i + 1,
                         text: String(item?.text || ''),
                         options: Array.isArray(item?.options) ? item.options.map(String) : [],
                         answers: Array.isArray(item?.answers) ? item.answers.map(String) : [],
@@ -622,7 +638,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unsure ? '؟' : '✓'}</b>
-                                            <span dir="ltr">{`${item.label || item.n}. ${item.text}`}</span>
+                                            <span dir="ltr">{`${numberText(item, repeated)}. ${item.text}`}</span>
                                         </span>
                                         {unsure ? <span className="ms-kind">{ar ? 'مش متأكد' : 'unsure'}</span> : null}
                                     </div>
@@ -697,7 +713,7 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">
                                             <b className="ms-grade-sign">{unresolved(item) ? '؟' : ok ? '✓' : '✗'}</b>
-                                            <span dir="ltr">{`${item.label || item.n}. ${item.text}`}</span>
+                                            <span dir="ltr">{`${numberText(item, repeated)}. ${item.text}`}</span>
                                         </span>
                                         {!item.readable ? <span className="ms-kind">{ar ? 'مش واضح' : 'unclear'}</span> : null}
                                     </div>
@@ -791,10 +807,12 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
 /* الورقة المصححة بتحتاج نفس شكل الامتحان: مجموعات ودرجات. الأسئلة اللي
    باختيارات تتحسب «اختار»، واللي بإجابة مفتوحة تتحسب «اكتب». */
 function toExam(questions: ReadQ[], label: string, markOf: (n: number) => number, byN: Map<number, KeyEntry>): ExamData {
-    const rows: ExamQ[] = questions.map((item) => ({
-        n: item.n,
+    const repeated = hasRepeatedNumbers(questions);
+    const rows: ExamQ[] = questions.map((item, index) => ({
+        /* لو الورقة بترقّم من جديد، رقم الورقة المطبوع يمشي 1..N والسؤال نفسه بيقول صفحته ورقمه. */
+        n: repeated ? index + 1 : item.n,
         type: item.options && item.options.length ? 'mcq' : 'short',
-        q: item.text || `سؤال ${item.n}`,
+        q: repeated ? `صفحة ${item.part} — سؤال ${item.label}: ${item.text || ''}`.trim() : (item.text || `سؤال ${item.n}`),
         options: item.options && item.options.length ? item.options : undefined,
         answer: (byN.get(item.n)?.answers || []).join(' / '),
         marks: markOf(item.n),

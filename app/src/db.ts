@@ -651,3 +651,15 @@ export async function setReminderDone(id: string, done: boolean): Promise<void> 
 export async function deleteReminder(id: string): Promise<void> {
     await rest(`reminders?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
 }
+
+/* آخر شغل اتسجل — من جدول المهام الحقيقي، مش من ذاكرة الجهاز. */
+export type TaskRow = { id: string; employee_name: string; title: string | null; status: 'pending' | 'running' | 'done' | 'failed'; created_at: string };
+
+export async function listRecentTasks(limit = 6): Promise<TaskRow[]> {
+    return rest<TaskRow[]>(`tasks?select=id,employee_name,title,status,created_at&order=created_at.desc&limit=${limit}`);
+}
+
+export async function countJobsWaiting(): Promise<number> {
+    const rows = await rest<{ id: string }[]>('jobs?status=eq.ready_for_approval&select=id&limit=200');
+    return rows.length;
+}

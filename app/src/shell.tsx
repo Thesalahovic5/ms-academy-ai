@@ -3,6 +3,7 @@ import { FileButton, Link, useFileContext, useLocalState, useWakeAgent } from '@
 import { ASK_KIND_AR, Employee, employeeById, employees, waitingOn } from './employees';
 import { Avatar } from './avatar';
 import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
+import { countJobsWaiting, listRecentTasks, TaskRow } from './db';
 import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
@@ -318,8 +319,32 @@ function Stat({ value, labelText, tone }: { value: string; labelText: string; to
     );
 }
 
+function taskStatusText(status: TaskRow['status'], lang: Lang): string {
+    const ar: Record<TaskRow['status'], string> = { pending: 'مستني', running: 'شغال', done: 'خلص', failed: 'فشل' };
+    const en: Record<TaskRow['status'], string> = { pending: 'waiting', running: 'running', done: 'done', failed: 'failed' };
+    return lang === 'ar' ? ar[status] : en[status];
+}
+
+function taskTimeText(iso: string, lang: Lang): string {
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) return '';
+    const time = when.toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+    const today = new Date();
+    const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate();
+    return sameDay ? time : `${when.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: '2-digit', month: '2-digit' })} ${time}`;
+}
+
 export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { text: string; at: string }[]> }) {
     const waiting = employees.filter((employee) => waitingOn(employee));
+    /* أرقام حقيقية من القاعدة: الشغل المستني موافقة، وآخر شغل اتسجل. */
+    const [realTasks, setRealTasks] = useState<TaskRow[] | null>(null);
+    const [waitingJobs, setWaitingJobs] = useState<number | null>(null);
+    useEffect(() => {
+        let alive = true;
+        listRecentTasks(6).then((rows) => { if (alive) setRealTasks(rows); }).catch(() => { if (alive) setRealTasks([]); });
+        countJobsWaiting().then((n) => { if (alive) setWaitingJobs(n); }).catch(() => { if (alive) setWaitingJobs(null); });
+        return () => { alive = false; };
+    }, []);
     const approvals = pendingApprovals();
     const sent = Object.values(log || {}).reduce((total, rows) => total + (rows ? rows.length : 0), 0);
     const ready = employees.length - waiting.length;
@@ -338,7 +363,7 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
 
             <section className="ms-stats">
                 <Stat value={String(employees.length)} labelText={t(lang, 'statsEmployees')} tone="blue" />
-                <Stat value={String(waiting.length)} labelText={t(lang, 'statsWaiting')} tone="amber" />
+                <Stat value={waitingJobs === null ? '—' : String(waitingJobs)} labelText={t(lang, 'statsWaiting')} tone="amber" />
                 <Stat value={String(DOCS.length)} labelText={t(lang, 'statsDocs')} tone="cyan" />
                 <Stat value={String(sent)} labelText={t(lang, 'statsSent')} tone="violet" />
             </section>
@@ -350,7 +375,7 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
                         <Link to="/employees" className="ms-link">{t(lang, 'viewAll')}</Link>
                     </div>
                     <p className="ms-card-sub">{t(lang, 'teamSub')}</p>
-                    <div className="ms-team">
+                    <div className="ms-team ms-team-compact">
                         {employees.map((employee) => (
                             <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person">
                                 <Avatar employee={employee} waiting={waitingOn(employee)} />
@@ -440,9 +465,28 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
 
                 <section className="ms-card ms-card-activity">
                     <div className="ms-card-head">
-                        <h2>{t(lang, 'activity')}</h2>
+                        <h2>{lang === 'ar' ? 'آخر شغل اتسجل' : 'Last work logged'}</h2>
                     </div>
-                    <Activity lang={lang} log={log} />
+                    {realTasks === null ? (
+                        <p className="ms-note">{lang === 'ar' ? 'بيحمّل…' : 'Loading…'}</p>
+                    ) : !realTasks.length ? (
+                        <p className="ms-note">{lang === 'ar' ? 'لسه مفيش شغل متسجل في القاعدة.' : 'No work logged in the database yet.'}</p>
+                    ) : (
+                        <ul className="ms-activity">
+                            {realTasks.map((row) => (
+                                <li key={row.id}>
+                                    <span className={`ms-activity-dot${row.status === 'failed' ? ' is-bad' : ''}`} />
+                                    <span className="ms-activity-text">
+                                        <b>{row.employee_name}</b>
+                                        {' · '}
+                                        {taskStatusText(row.status, lang)}
+                                        {' · '}
+                                        {taskTimeText(row.created_at, lang)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </section>
             </div>
 
@@ -1501,7 +1545,7 @@ export function Director({ lang, log }: { lang: Lang; log: LogMap }) {
                 </p>
             </header>
             <section className="ms-stats">
-                <Stat value={String(waiting.length)} labelText={t(lang, 'statsWaiting')} tone="amber" />
+                <Stat value={waitingJobs === null ? '—' : String(waitingJobs)} labelText={t(lang, 'statsWaiting')} tone="amber" />
                 <Stat value={String(approvals.length)} labelText={t(lang, 'approvalTitle')} tone="violet" />
                 <Stat value={String(sent)} labelText={t(lang, 'statsSent')} tone="cyan" />
                 <Stat value={String(employees.length - waiting.length)} labelText={t(lang, 'statusReady')} tone="blue" />

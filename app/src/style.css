@@ -1121,3 +1121,11 @@ body { background: #060b1c; }
 
 /* خانة درجة السؤال جنب إجابة الطالب */
 .ms-mark-input { max-width: 84px; flex: 0 0 84px; text-align: center; }
+
+/* الفريق كله في صورة واحدة: شبكة مضغوطة، 3 في الموبايل و6 على الشاشة الكبيرة */
+.ms-team-compact { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ms-team-compact .ms-person { padding: 8px 4px; gap: 4px; }
+.ms-team-compact .ms-person-duty { display: none; }
+.ms-team-compact .ms-person-name { font-size: 10.5px; line-height: 14px; text-align: center; }
+@media (min-width: 760px) { .ms-team-compact { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1100px) { .ms-team-compact { grid-template-columns: repeat(6, 1fr); } }
