@@ -286,7 +286,7 @@ export function GradingScreen({ lang }: { lang: Lang }) {
                                                     <b className="ms-grade-sign">{ok ? '✓' : '✗'}</b>
                                                     {` ${item.n}. ${item.q}`}
                                                 </span>
-                                                <span className="ms-kind">{`${ok ? item.marks : 0}/${item.marks}`}</span>
+                                                <span className="ms-kind" dir="ltr">{`${ok ? item.marks : 0}/${item.marks}`}</span>
                                             </div>
                                             {item.options && item.options.length ? (
                                                 <p className="ms-bank-unit">{item.options.map((option, index) => `${'abcd'[index] || index + 1}) ${option}`).join('   ')}</p>
@@ -337,7 +337,7 @@ export function GradingScreen({ lang }: { lang: Lang }) {
                             </div>
 
                             <div className="ms-score-bar">
-                                <span className="ms-score-value">{`${score} / ${current.exam.total}`}</span>
+                                <span className="ms-score-value" dir="ltr">{`${score} / ${current.exam.total}`}</span>
                                 <span className="ms-score-label">{ar ? 'الدرجة' : 'Score'}</span>
                             </div>
 
@@ -371,7 +371,7 @@ export function GradingScreen({ lang }: { lang: Lang }) {
                                 <article className="ms-bank-item" key={row.id}>
                                     <div className="ms-bank-top">
                                         <span className="ms-bank-q">{row.student_name}</span>
-                                        <span className="ms-kind">{`${row.score} / ${row.exam_total}`}</span>
+                                        <span className="ms-kind" dir="ltr">{`${row.score} / ${row.exam_total}`}</span>
                                     </div>
                                     <p className="ms-bank-unit">
                                         {row.exam_title} · {new Date(row.graded_at).toLocaleString('ar-EG')}
