@@ -412,7 +412,7 @@ export function docHtml(title: string, markdown: string): string {
 
 /* ——— الورقة المصححة: علامة بالأحمر جنب كل سؤال، إجابة الطالب، والدرجة مكتوبة على الورقة.
    نفس تصميم الورقة الأصلية، والدرجة بتتحسب في الكود قبل ما تتبني هنا. ——— */
-export type GradeMark = { n: number; correct: boolean; marks: number; answer: string };
+export type GradeMark = { n: number; correct: boolean; marks: number; answer: string; why?: string };
 export type GradeData = { studentName: string; marks: GradeMark[]; score: number; note?: string };
 
 const GRADE_CSS = `
@@ -420,6 +420,8 @@ const GRADE_CSS = `
 .gmark-sign { position: absolute; inset-inline-start: 0; top: 0; font-weight: 900; font-size: 15px; color: #b3122f; }
 .gstud { font-size: 13px; margin-top: 3px; color: #222; }
 .gstud b { font-weight: 800; }
+.gstud.is-bad b { color: #b3122f; }
+.gwhy { font-size: 12.5px; color: #b3122f; font-weight: 700; margin-top: 2px; }
 .gpts { color: #b3122f; font-weight: 800; margin-inline-start: 6px; }
 .gscore { color: #b3122f; font-weight: 900; font-size: 15px; }
 .gscorebig { border: 2px solid #b3122f; border-radius: 8px; padding: 6px 10px; margin: 8px 0; font-weight: 900; color: #b3122f; display: flex; justify-content: space-between; }
@@ -446,7 +448,7 @@ export function gradedHtml(exam: ExamData, grade: GradeData): string {
                         ? `<div class="gopts">${item.options.map((o, k) => `<span>${'abcd'[k] || k + 1}) ${esc(o)}</span>`).join('')}</div>`
                         : '';
                     const gained = ok ? item.marks : 0;
-                    return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud"><span dir="rtl">إجابة الطالب:</span> <b>${esc(given)}</b><span class="gpts" dir="ltr">(${gained}/${item.marks})</span></div><div class="gans">Answer: ${esc(item.answer)}</div></div>`;
+                    return `<div class="gq gmark"><span class="gmark-sign">${ok ? '✓' : '✗'}</span>${i + 1}. ${esc(item.q)}${opts}<div class="gstud${ok ? '' : ' is-bad'}"><span dir="rtl">إجابة الطالب:</span> <b>${esc(given)}</b><span class="gpts" dir="ltr">(${gained}/${item.marks})</span></div>${!ok && mark && mark.why ? `<div class="gwhy" dir="rtl">${esc(mark.why)}</div>` : ''}<div class="gans">Answer: ${esc(item.answer)}</div></div>`;
                 })
                 .join('');
             return `<div class="gh"><span>Question ${gi + 1}: ${esc(GROUP_TITLE[group.type] || 'Answer')}</span><span>(${marks} marks)</span></div>${rows}`;

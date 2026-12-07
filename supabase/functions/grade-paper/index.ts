@@ -43,7 +43,7 @@ async function ask(image: string, mime: string, prompt: string): Promise<any> {
             contents: [
                 {
                     role: 'user',
-                    parts: [{ inline_data: { mime_type: mime, data: image } }, { text: prompt }],
+                    parts: image ? [{ inline_data: { mime_type: mime, data: image } }, { text: prompt }] : [{ text: prompt }],
                 },
             ],
             generationConfig: { temperature: 0, responseMimeType: 'application/json' },
@@ -97,6 +97,25 @@ ${RULES}
 {"questions":[{"n":1,"text":"نص السؤال زي ما هو مكتوب","answer":"إجابة الطالب","readable":true}],"notes":"ملاحظات قصيرة عن جودة الصورة"}`;
 }
 
+/* سبب الغلط: سطر واحد قصير بالعامية المصرية يقول القاعدة أو المعنى اللي الطالب هيتعلمه،
+   مش إعادة صياغة للإجابة الصح. (شكل الورقة الثابت — GRADING-SPEC.md) */
+function whyPrompt(items: { n: number; q?: string; student?: string; correct?: string }[]): string {
+    const list = items
+        .map((item) => `${item.n}. السؤال: ${String(item.q || '').slice(0, 200)} | إجابة الطالب: ${String(item.student || '').slice(0, 120)} | الصح: ${String(item.correct || '').slice(0, 120)}`)
+        .join('\n');
+    return `انت مدرس إنجليزي مصري بتصحح ورقة طالب. الأخطاء اللي تحت محتاجة سبب واحد قصير لكل واحد.
+
+${list}
+
+لكل سؤال اكتب سطر واحد بس، بالعامية المصرية اللي المدرس بيشرح بيها لطالبه:
+- قول القاعدة أو المعنى اللي يخلي الطالب يفهم ليه إجابته غلط.
+- ماتعيدش الإجابة الصح في السطر.
+- ماتكتبش أكتر من ١٢ كلمة. مفيش مقدمات ولا كلام عن نفسك.
+- لو مش واضح ليه الطالب غلط، ارجع سطر فاضي.
+
+ارجع JSON: {"reasons":[{"n":1,"why":"..."}]}`;
+}
+
 Deno.serve(async (request: Request) => {
     const cors = {
         'access-control-allow-origin': '*',
@@ -133,8 +152,23 @@ Deno.serve(async (request: Request) => {
     if (image.length > MAX_BASE64) return json({ error: 'image_too_large', max: MAX_BASE64 }, 413);
     if (!/^image\/(jpeg|png|webp)$/.test(mime)) return json({ error: 'unsupported_type', mime }, 415);
 
-    const mode = payload.mode === 'open' ? 'open' : 'keyed';
+    const mode = payload.mode === 'why' ? 'why' : payload.mode === 'open' ? 'open' : 'keyed';
     const questions = Array.isArray(payload.questions) ? payload.questions.slice(0, 60) : [];
+
+    if (mode === 'why') {
+        const items = (Array.isArray((payload as any).items) ? (payload as any).items : []).slice(0, 60);
+        if (!items.length) return json({ error: 'items_required' }, 400);
+        try {
+            const data = await ask('', 'image/jpeg', whyPrompt(items), false);
+            const reasons = (Array.isArray(data?.reasons) ? data.reasons : []).map((item: any) => ({
+                n: Number(item?.n || 0),
+                why: typeof item?.why === 'string' ? item.why.slice(0, 140) : '',
+            }));
+            return json({ mode, reasons, model: GEMINI_MODEL });
+        } catch (problem) {
+            return json({ error: 'failed', message: String((problem as Error)?.message || problem).slice(0, 300) }, 502);
+        }
+    }
 
     try {
         if (mode === 'keyed') {
