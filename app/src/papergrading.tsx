@@ -428,8 +428,9 @@ export function PhotoGrading({ lang }: { lang: Lang }) {
             const pageGap = read.some((page, pageIndex) => {
                 const nums = page.questions.map((item) => Number(item.label || item.n || 0)).filter((n) => n > 0).sort((a, b) => a - b);
                 if (!nums.length) return true;
-                /* الصفحة الأولى لازم تبدأ من 1؛ وبعد كده الترقيم مسموح يبدأ من جديد (كل جزء بيعدّ من 1). */
-                if (pageIndex === 0 && nums[0] !== 1) return true;
+                /* الترقيم ممكن يبدأ من أي رقم (صفحة 42 في كتاب مثلًا) ويبدأ من جديد في كل جزء،
+                   فالمطلوب بس إن كل صفحة فيها أسئلة، والأرقام جوه الجزء الواحد متصلة. */
+                void pageIndex;
                 let previous = nums[0];
                 for (let index = 1; index < nums.length; index += 1) {
                     const n = nums[index];
