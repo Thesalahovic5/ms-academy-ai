@@ -138,7 +138,7 @@ function redact(canvas: HTMLCanvasElement) {
     const topEnd = data ? Math.max(Math.round(h * 0.06), Math.min(Math.round(h * 0.25), firstQuestionRow(data, w, h))) : Math.round(h * 0.1);
     let ranges: [number, number][] = [
         [0, topEnd],
-        [Math.round(h * 0.95), h],
+        [Math.round(h * 0.97), h],
     ];
     if (data) {
         let runStart = -1;
@@ -173,12 +173,12 @@ function redact(canvas: HTMLCanvasElement) {
         else merged.push([range[0], range[1]]);
     });
     const covered = merged.reduce((sum, [a, b]) => sum + (b - a), 0);
-    const final = covered > h * 0.4 ? ([[0, topEnd], [Math.round(h * 0.95), h]] as [number, number][]) : merged;
+    const final = covered > h * 0.4 ? ([[0, topEnd], [Math.round(h * 0.97), h]] as [number, number][]) : merged;
     final.forEach(([a, b]) => pixelateStrip(ctx, canvas, a, b - a));
     /* أي بقعة لون في نص الصفحة (ختم/لافتة) بتتحجب كمان. */
     if (data) {
         solidBlocks(data, w, h).forEach(([x0, y0, x1, y1]) => {
-            if (y0 < topEnd || y1 > h * 0.95) return;
+            if (y0 < topEnd || y1 > h * 0.97) return;
             const pad = 6;
             const sx = Math.max(0, x0 - pad);
             const sy = Math.max(0, y0 - pad);
@@ -265,8 +265,11 @@ function explain(problem: unknown, ar: boolean): string {
             ? 'جدول مفاتيح الأوراق مش موجود في القاعدة. شغّل ملف schema-paper-keys.sql من SQL Editor.'
             : 'The paper keys table is missing. Run schema-paper-keys.sql in the SQL editor.';
     }
+    if (/daily_limit/i.test(message)) {
+        return ar ? 'الحد اليومي للموديل خلص. الشغل بيكمّل بكرة تلقائيًا.' : 'The model\'s daily limit is used up. It picks up again tomorrow.';
+    }
     if (/busy/i.test(message)) {
-        return ar ? 'الموديل مشغول دلوقتي. جرّب تاني بعد لحظة.' : 'The model is busy right now. Try again in a moment.';
+        return ar ? 'جوجل مشغولة دلوقتي (مش مشكلة عندك). جرّب تاني بعد دقيقة.' : 'Google is under high demand right now (not a problem on your side). Try again in a minute.';
     }
     if (/image_too_large/i.test(message)) {
         return ar ? 'الصورة كبيرة أوي. صوّرها تاني من بعيد شوية.' : 'The photo is too large. Take it again from a bit further.';

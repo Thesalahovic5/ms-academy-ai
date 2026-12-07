@@ -20,7 +20,7 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 
 const MAX_BASE64 = 4_500_000;
-const MODELS = [GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter(
+const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash'].filter(
     (name, index, all) => Boolean(name) && all.indexOf(name) === index,
 );
 const TRANSIENT = /high demand|overloaded|temporarily|rate limit|unavailable|exhausted|quota/i;
@@ -91,8 +91,8 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             modelName,
         )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-            if (attempt) await new Promise((resolve) => setTimeout(resolve, 2500 * attempt));
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 5000 : 15000));
             let response: Response;
             try {
                 response = await serial(() => fetch(url, {
@@ -150,7 +150,10 @@ async function ask(image: string, mime: string, prompt: string, temperature = 0)
             }
         }
     }
-    throw new Error(`busy: ${(tried.length ? tried.join(' | ') : last).slice(0, 400)}`);
+    const detail = (tried.length ? tried.join(' | ') : last);
+    /* لو كل اللي رجع كان «خلاص عدّيت حصتك اليومية»، دي مش مشكلة مؤقتة — لازم تتقال بصراحة. */
+    const quotaOnly = tried.length > 0 && tried.every((row) => /429/.test(row) && /quota|exceeded/i.test(row));
+    throw new Error(`${quotaOnly ? 'daily_limit' : 'busy'}: ${detail.slice(0, 400)}`);
 }
 
 const RULES = `قواعد لازم تلتزم بها حرفيًا:
