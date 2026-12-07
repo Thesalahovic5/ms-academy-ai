@@ -157,7 +157,7 @@ function redact(canvas: HTMLCanvasElement) {
                 if (max < 90 || max - min > 70) solid += 1;
             }
             const fraction = samples ? solid / samples : 0;
-            if (fraction > 0.88) {
+            if (fraction > 0.95) {
                 if (runStart < 0) runStart = y;
             } else if (runStart >= 0) {
                 if (y - runStart >= h * 0.012) ranges.push([runStart, y]);
