@@ -117,7 +117,7 @@ function solidBlocks(data: Uint8ClampedArray, w: number, h: number): [number, nu
             }
             const bw = x1 - x0;
             const bh = y1 - y0;
-            if (bw >= w * 0.1 && bw <= w * 0.6 && bh >= h * 0.015 && bh <= h * 0.12) boxes.push([x0, y0, x1, y1]);
+            if (bw >= w * 0.1 && bw <= w * 0.4 && bh >= h * 0.015 && bh <= h * 0.06) boxes.push([x0, y0, x1, y1]);
         }
     }
     return boxes;
@@ -157,7 +157,7 @@ function redact(canvas: HTMLCanvasElement) {
                 if (max < 90 || max - min > 70) solid += 1;
             }
             const fraction = samples ? solid / samples : 0;
-            if (fraction > 0.68) {
+            if (fraction > 0.88) {
                 if (runStart < 0) runStart = y;
             } else if (runStart >= 0) {
                 if (y - runStart >= h * 0.012) ranges.push([runStart, y]);
