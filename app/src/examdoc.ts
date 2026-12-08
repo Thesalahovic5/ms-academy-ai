@@ -18,6 +18,15 @@ export function parseExam(text: string): ExamData | null {
 
 const esc = (v: unknown) => String(v == null ? '' : v).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
 
+/* الموظف ساعات بيكتب HTML entities بنفسه (&gt; و &amp;gt;) أو بيسيب ماركداون مش مقفول.
+   بنفك الـentities الأول (مرتين، عشان &amp;gt; تبقى >)، وبعدين بنهرّب مرة واحدة بس. */
+const ENTITY: Record<string, string> = { '&amp;': '&', '&gt;': '>', '&lt;': '<', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&nbsp;': ' ' };
+const decodeEntities = (text: string) => {
+    let out = String(text || '');
+    for (let pass = 0; pass < 2; pass += 1) out = out.replace(/&(amp|gt|lt|quot|#39|apos|nbsp);/g, (whole) => ENTITY[whole] || whole);
+    return out;
+};
+
 /* نفس CSS مصنع الامتحانات (النسخة بالخط الكبير). */
 export const PAPER_CSS = `
 @page { size: A4; margin: 12mm 11mm; }
@@ -132,7 +141,7 @@ const ADMIN_HEAD =
 const PREAMBLE = /(سيادة المالك|يا مالك|يا فندم|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف|ما يحتاج قرارك|قرارك|الاعتماد النهائي|هل يتم اعتماد|المذكرة القادمة|لإدراجه في|اعتماد هذا الشكل|ملاحظة للمالك|للعلم فقط)/;
 
 export function docHtml(title: string, markdown: string): string {
-    const lines = String(markdown || '')
+    const lines = decodeEntities(String(markdown || ''))
         .replace(/\r/g, '')
         /* الموظف بيكتب رقم البند جوه نجمة تقيل: **1. السؤال** — بنفكها عشان البند يترقم ويتظبط. */
         .replace(/^\s*\*\*\s*(\d+[.)])\s*([^\n]*?)\s*\*\*\s*$/gm, '$1 **$2**')
@@ -152,9 +161,11 @@ export function docHtml(title: string, markdown: string): string {
             /* مكان الفراغ: **_** أو خطوط تحت بعض بتطلع خط واحد نضيف، مش تقيل. */
             .replace(/\*\*\s*_+\s*\*\*_*/g, BLANK)
             .replace(/_{3,}/g, BLANK)
+            .replace(/\*\*\*(.+?)\*\*\*/g, '<b><i>$1</i></b>')
             .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
             .replace(/__(.+?)__/g, '<b>$1</b>')
-            .replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
+            /* المايل بيتقفل قبل أي علامة ترقيم، عربي أو إنجليزي، مش قبل المسافة بس. */
+            .replace(/(^|[\s(،؛:])\*(?!\s)([^*\n]+?)\*(?=[\s).,;:!?،؛؟»«\]}]|$)/g, '$1<i>$2</i>')
             .replace(/`([^`]+)`/g, '<i>$1</i>')
             .replace(/_{2,}/g, BLANK)
             .replace(/\u0001/g, '<span class="gblank"></span>');
@@ -223,7 +234,8 @@ export function docHtml(title: string, markdown: string): string {
 
     for (let i = 0; i < lines.length; i += 1) {
         const raw = lines[i];
-        const line = raw.trim();
+        /* "> نص" علامة اقتباس في الماركداون، مش جزء من الكلام. */
+        const line = raw.trim().replace(/^>\s?/, '');
         if (pre) {
             if (/^```/.test(line)) {
                 blocks.push({ kind: 'pre', text: esc(pre.join('\n')) });
