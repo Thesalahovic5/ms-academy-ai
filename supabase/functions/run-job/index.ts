@@ -11,6 +11,8 @@
 // Deno.serve — تشغيل: supabase functions deploy run-job
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+/* نفس قوالب الورق اللي البرنامج بيستخدمها — نسخة من app/src/examdoc.ts (متعدّلش هنا، عدّل الأصل وانسخ). */
+import { docHtml, examHtml, parseExam } from './examdoc.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -130,11 +132,16 @@ async function failJob(jobId: string, error: unknown) {
 /* نداء لنفسه عشان يكمّل الخطوة اللي بعدها، من غير ما نستنى نتيجة */
 function chain(jobId: string, authorization: string) {
     if (!FUNCTION_URL) return;
-    void fetch(`${FUNCTION_URL}?jobId=${jobId}`, {
+    const request = fetch(`${FUNCTION_URL}?jobId=${jobId}`, {
         method: 'POST',
         headers: { authorization, 'content-type': 'application/json' },
         body: JSON.stringify({ jobId }),
     }).catch(() => undefined);
+    /* الخطوة الجاية لازم تخرج قبل ما الدالة تتقفل — من غير كده الشغل بيقف
+       لما المتصفح يقفل. EdgeRuntime.waitUntil بيسيب النداء عايش لحد ما يتبعت. */
+    const runtime = (globalThis as any).EdgeRuntime;
+    if (runtime?.waitUntil) runtime.waitUntil(request);
+    else void request;
 }
 
 const MAX_TRANSIENT_RETRIES = Number(Deno.env.get('MAX_TRANSIENT_RETRIES') || 10);
@@ -148,6 +155,43 @@ class GuardError extends Error {
         super(message);
         this.status = status;
         this.code = code;
+    }
+}
+
+/* التسليم التلقائي: أول ما الشغل يخلص، الملفات بتتكتب في deliveries بحالة requested
+   من غير ما صاحب الحساب يفتح البرنامج ولا يوافق. الجسر هو اللي بيقرا الصفوف دي
+   ويبعتها على واتسابه، والبرنامج بيعرض الحالة زي ما هي. لو الصفوف موجودة مانكررش. */
+async function queueDelivery(jobId: string): Promise<void> {
+    const { data: existing } = await db.from('deliveries').select('id').eq('job_id', jobId).limit(1);
+    if (existing && existing.length) return;
+    const { data: final } = await db
+        .from('outputs')
+        .select('content')
+        .eq('job_id', jobId)
+        .eq('is_final', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+    const text = String((final && final[0] && final[0].content) || '');
+    if (!text) return;
+    const exam = parseExam(text);
+    const files = exam
+        ? [
+              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false) },
+              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true) },
+          ]
+        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text) }];
+    const { error } = await db.from('deliveries').insert(files.map((file) => ({ job_id: jobId, ...file })));
+    if (error) throw new Error(`delivery: ${error.message}`);
+    await db.from('jobs').update({ delivery: 'requested' }).eq('id', jobId);
+}
+
+/* لو التسليم نفسه اتعثر، الشغل مابيفشلش: الحالة تفضل ready_for_approval
+   والبرنامج بيكتب صفوف التسليم وقت الموافقة زي الأول. */
+async function deliverQuietly(jobId: string): Promise<void> {
+    try {
+        await queueDelivery(jobId);
+    } catch (problem) {
+        console.error('delivery_failed', jobId, String((problem as Error)?.message || problem));
     }
 }
 
@@ -268,6 +312,7 @@ ${task.brief}
         const { error: apprError } = await db.from('approvals').insert({ job_id: jobId, output_id: finalExam?.id ?? null, status: 'pending' });
         if (apprError) throw new Error(`save approval: ${apprError.message}`);
         await db.from('jobs').update({ status: 'ready_for_approval' }).eq('id', jobId);
+        await deliverQuietly(jobId);
         return { done: true, step: 'assembled' };
     }
     /* طلب بموظف واحد: شغله هو الملف النهائي نفسه — من غير نداء موديل زيادة، أسرع بكتير. */
@@ -293,6 +338,7 @@ ${body}
     const { error: apprError2 } = await db.from('approvals').insert({ job_id: jobId, output_id: final?.id ?? null, status: 'pending' });
     if (apprError2) throw new Error(`save approval: ${apprError2.message}`);
     await db.from('jobs').update({ status: 'ready_for_approval' }).eq('id', jobId);
+    await deliverQuietly(jobId);
     return { done: true, step: 'assembled' };
 }
 
