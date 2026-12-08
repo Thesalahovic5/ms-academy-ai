@@ -89,7 +89,7 @@ body { color:#14213d; }
 .gnote { border-color:#14306b; background:#fbf7ec; }
 .gh { background:#14306b; }
 .gdoc h3 { color:#14306b; border-bottom:2px solid #e8dcbe; padding-bottom:2px; }
-.gdoc h3:first-of-type + p { background:#fbf7ec; border:1px solid #e2d3ab; border-inline-start:5px solid #14306b; border-radius:8px; padding:8px 12px; }
+.gdoc h3:first-of-type + * { background:#fbf7ec; border:1px solid #e2d3ab; border-inline-start:5px solid #14306b; border-radius:8px; padding:8px 12px; }
 .gdoc h4 { color:#0f6f6a; }
 .gpass { background:#fbf7ec; border-color:#e2d3ab; border-inline-start:5px solid #14306b; }
 .gvoc th { background:#eaf4f2; border-color:#bfe0da; color:#0f6f6a; }
