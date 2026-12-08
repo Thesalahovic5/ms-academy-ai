@@ -309,7 +309,16 @@ ${task.brief}
 
 اكتب الشغل النهائي نفسه جاهز للاستخدام: عربي في الشرح والتعليمات، والمحتوى الإنجليزي إنجليزي.
 ماتكتبش كلام عن نفسك، وماتسألش المالك أي سؤال، وماتحطش ملاحظة عن نسخة جاية ولا عن حاجة ناقصة: الورقة دي نسخة نهائية للطبع، ولو حاجة مش متوفرة اكمل من غيرها. واملا صفحة كاملة زي ملازمه: شرح كافي + أمثلة محلولة + تدريب قصير بالإجابات.`;
-            const content = await model(prompt, false, 0.6);
+            let content = await model(prompt, false, 0.6);
+            /* الورقة لازم تملأ صفحة: لو الرد قصير بنطلب منه مرة واحدة يوسّع على نفس الموضوع. */
+            if (content.trim().length < 1400) {
+                content = await model(
+                    prompt +
+                        '\n\nالنسخة اللي فاتت قصيرة. اكتبها من الأول وأوسع: أمثلة محلولة أكتر، وتدريبات أكتر على نفس الموضوع، وشرح أوضح لكل نقطة. من غير تكرار ومن غير كلام زيادة.',
+                    false,
+                    0.5,
+                );
+            }
             const { data: output } = await db
                 .from('outputs')
                 .insert({ job_id: jobId, task_id: task.id, employee_id: task.employee_id, content })
@@ -353,7 +362,7 @@ ${task.brief}
     }
     /* طلب بموظف واحد: شغله هو الملف النهائي نفسه — من غير نداء موديل زيادة، أسرع بكتير. */
     const singleTask = (results || []).length === 1;
-    const assembled = singleTask
+    let assembled = singleTask
         ? body
         : await model(
         `إنت المدير الأكاديمي. راجع شغل الموظفين ده واجمعه في ملف واحد مرتب للمالك.
@@ -366,6 +375,18 @@ ${body}
         false,
         0.3,
     );
+    if (assembled.trim().length < 1600) {
+        assembled = await model(
+            `إنت المدير الأكاديمي. الملف ده قصير أوي على ملزمة تتحط قدام الطلبة. وسّعه بنفس المحتوى والموضوع.
+الطلب الأصلي: """${job.request}"""
+
+${assembled}
+
+اكتب النسخة الأوسع: نفس الأجزاء، وشرح أوضح، وأمثلة محلولة أكتر، وتدريبات أكتر بالإجابات. من غير كلام عن نفسك ومن غير أي سؤال للمالك.`,
+            false,
+            0.4,
+        );
+    }
     const { data: final } = await db
         .from('outputs')
         .insert({ job_id: jobId, task_id: null, employee_id: 'director', content: assembled, is_final: true })
