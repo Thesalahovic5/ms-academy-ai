@@ -1,0 +1,26 @@
+# إرسال ملفات التسليم لصاحب الحساب كل ٥ دقايق، من غير أي سيرفر عندنا.
+# الدالة نفسها بتقفل بهدوء لو مفيش مفاتيح واتساب، فالشغل ده آمن قبل التفعيل.
+name: deliver
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: deliver
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the sender function to flush the queue
+        run: |
+          code=$(curl -sS -o /tmp/out.json -w "%{http_code}" -X POST \
+            -H "apikey: sb_publishable_I8OGzqzm6ly1_iewi5AmOQ_BvhZAJ2e" \
+            -H "x-tick: ${{ secrets.DELIVER_TICK }}" \
+            "https://nvgjoudgbycktynujbin.supabase.co/functions/v1/send-delivery")
+          echo "http $code"
+          cat /tmp/out.json
+          test "$code" = "200"
