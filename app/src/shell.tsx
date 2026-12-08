@@ -8,7 +8,7 @@ import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
 import logoBadge from './photos/logo-badge.png';
-import { docHtml, examHtml, parseExam } from './examdoc';
+import { asTemplate, docHtml, examHtml, PAPER_TEMPLATES, parseExam, TemplateId } from './examdoc';
 import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, retryJob, startJob } from './db';
 
 /* ——— اللغة ——— */
@@ -774,6 +774,8 @@ export function Office({ employee, lang, log, add }: { employee: Employee; lang:
         setStoredQueue(queue);
     }, [queue]);
     const [draft, setDraft] = useState('');
+    /* شكل الورق اللي الموظف هيطلع الملف بيه، والافتراضي ورقة الامتحان الكلاسيك. */
+    const [paper, setPaper] = useState<TemplateId>('classic');
     const [sent, setSent] = useState(false);
     const entries = (log && log[employee.id]) || [];
     const waiting = waitingOn(employee);
@@ -1123,13 +1125,14 @@ export async function submitJobLive(
     title: string,
     onUpdate: (patch: Partial<JobRow>) => void,
     existingJobId?: string,
+    template?: string,
 ): Promise<void> {
     let jobId = existingJobId || '';
     if (jobId) {
         onUpdate({ status: 'queued', remoteId: jobId, reason: undefined });
     } else {
         try {
-            const job = await createJob(title);
+            const job = await createJob(title, template);
             jobId = job.id;
             onUpdate({ status: 'queued', remoteId: jobId });
         } catch (problem) {
@@ -1254,7 +1257,7 @@ function Tasks({
             return { ...prev, [employee.id]: [row, ...list].slice(0, 40) };
         });
         setDraft('');
-        void submitJobLive(FUNCTIONS_URL, title, (next) => patch(row.id, next));
+        void submitJobLive(FUNCTIONS_URL, title, (next) => patch(row.id, next), undefined, paper);
     };
 
     /* إعادة المحاولة على نفس الطلب: بنرجّعه للطابور في القاعدة وبنسيبه يكمّل من مكانه. */
@@ -1322,6 +1325,18 @@ function Tasks({
                             if (event.key === 'Enter' && isOwnerUser) assign();
                         }}
                     />
+                    <select
+                        className="ms-search-input ms-paper-pick"
+                        value={paper}
+                        title={ar ? 'شكل الورق' : 'Paper style'}
+                        onChange={(event) => setPaper(asTemplate(event.target.value))}
+                    >
+                        {PAPER_TEMPLATES.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.name}
+                            </option>
+                        ))}
+                    </select>
                     {isOwnerUser ? (
                         <button type="button" className="ms-btn ms-btn-primary" onClick={assign} disabled={!draft.trim()}>
                             {ar ? 'كلّفه' : 'Assign'}

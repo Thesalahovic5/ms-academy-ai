@@ -42,9 +42,9 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .ginfo { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; border:1.5px solid #b3122f; border-radius:8px; padding:6px 10px; margin:8px 0; font-weight:700; font-size:14px; }
 .gnote { font-size:13px; border:1px solid #b3122f; border-radius:8px; padding:6px 10px; margin-bottom:10px; }
 .gh { background:#b3122f; color:#fff; border-radius:6px; padding:5px 10px; font-weight:800; font-size:14px; line-height:1.4; margin:14px 0 8px; display:flex; justify-content:space-between; gap:8px; }
-.gq { margin:6px 0 8px; }
+.gq { margin:4px 0 7px; }
 .gopts { display:grid; grid-template-columns: 1fr 1fr; column-gap:10px; }
-.gline { border-bottom:1px dotted #666; height:23px; }
+.gline { border-bottom:1px dotted #666; height:20px; }
 .gans { color:#0a7a2f; font-weight:800; }
 .gpass { border:1px solid #e2b3bc; background:#fff7f8; border-radius:8px; padding:9px 11px; margin:8px 0; }
 .gpass p { margin:0 0 7px; }
@@ -54,7 +54,7 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gvoc td { border:1px solid #e2b3bc; padding:4px 8px; vertical-align:top; }
 .gdoc h3 { color:#b3122f; margin:12px 0 4px; font-size:16px; }
 .gdoc h4 { margin:10px 0 3px; font-size:15px; }
-.gdoc p { margin:5px 0; }
+.gdoc p { margin:4px 0; }
 .gdoc .gsub { margin:2px 0 0; padding-inline-start:18px; }
 .gdoc .gblank { display:inline-block; width:72px; border-bottom:1px solid #333; height:1em; vertical-align:-2px; margin:0 2px; }
 .gdoc .gsubopts { margin:2px 0 0; padding-inline-start:18px; }
@@ -64,6 +64,65 @@ body { font-family: "Segoe UI", Arial, Helvetica, "Cairo", sans-serif; font-size
 .gh, .gdoc h3, .gdoc h4 { break-after: avoid; page-break-after: avoid; }
 .pagebreak { break-before: page; page-break-before: always; }
 `;
+
+/* القوالب اللي مستر محمد اختارها: أربعة أشكال بنفس الهيدر الثابت ونفس المحتوى،
+   والفرق في الستايل بس (لون الأشرطة، صندوق الملخص، شكل جدول الكلمات).
+   الافتراضي ورقة الامتحان الكلاسيك، والموظف/الشاشة هي اللي بتختار. */
+export type TemplateId = 'classic' | 'lesson' | 'vocab' | 'bars';
+export const DEFAULT_TEMPLATE: TemplateId = 'classic';
+export const PAPER_TEMPLATES: { id: TemplateId; name: string; note: string }[] = [
+    { id: 'classic', name: 'ورقة امتحان كلاسيك', note: 'إطار بيانات وأشرطة أسئلة حمرا — الافتراضي' },
+    { id: 'lesson', name: 'مذكرة درس', note: 'صندوق ملخص كريمي وجداول تركواز' },
+    { id: 'vocab', name: 'قائمة كلمات', note: 'جدول كلمات بصفوف مخططة' },
+    { id: 'bars', name: 'مراجعة بأشرطة', note: 'أشرطة ملوّنة وكلمات في شيبس' },
+];
+export const isTemplate = (v: unknown): v is TemplateId => PAPER_TEMPLATES.some((t) => t.id === v);
+export const asTemplate = (v: unknown): TemplateId => (isTemplate(v) ? v : DEFAULT_TEMPLATE);
+
+export function themeCss(id: TemplateId): string {
+    if (id === 'lesson')
+        return `
+body { color:#14213d; }
+.head { border-bottom-color:#14306b; } .head .brand { color:#14306b; }
+.docttl { color:#14306b; } .gthin { border-top-color:#c9d6ee; }
+.ginfo { border-color:#14306b; background:#f7f2e5; }
+.gnote { border-color:#14306b; background:#fbf7ec; }
+.gh { background:#14306b; }
+.gdoc h3 { color:#14306b; border-bottom:2px solid #e8dcbe; padding-bottom:2px; }
+.gdoc h3:first-of-type + p { background:#fbf7ec; border:1px solid #e2d3ab; border-inline-start:5px solid #14306b; border-radius:8px; padding:8px 12px; }
+.gdoc h4 { color:#0f6f6a; }
+.gpass { background:#fbf7ec; border-color:#e2d3ab; border-inline-start:5px solid #14306b; }
+.gvoc th { background:#eaf4f2; border-color:#bfe0da; color:#0f6f6a; }
+.gvoc td { border-color:#cfe3df; }
+.gvoc tbody tr:nth-child(even) td { background:#f7fbfa; }
+.grule { border-top-color:#e2d3ab; }
+`;
+    if (id === 'vocab')
+        return `
+.head { border-bottom-color:#14306b; } .head .brand { color:#14306b; }
+.docttl { color:#14306b; } .gthin { border-top-color:#c9d6ee; }
+.ginfo { border-color:#14306b; }
+.gh { background:#14306b; }
+.gdoc h3 { color:#fff; background:#14306b; border-radius:6px; padding:3px 10px; display:inline-block; margin:10px 0 5px; }
+.gvoc th { background:#14306b; color:#fff; border-color:#14306b; }
+.gvoc td { border-color:#dcd2bb; }
+.gvoc tbody tr:nth-child(even) td { background:#faf4e6; }
+`;
+    if (id === 'bars')
+        return `
+.head { border-bottom-color:#14306b; } .head .brand { color:#14306b; }
+.docttl { color:#b3122f; } .gthin { border-top-color:#c9d6ee; }
+.ginfo { border-color:#0f6f6a; } .gnote { border-color:#0f6f6a; }
+.gh { background:#0f6f6a; }
+.gdoc h3 { background:#14306b; color:#fff; border-radius:5px; padding:3px 10px; margin:11px 0 5px; }
+.gdoc h3:nth-of-type(3n+2) { background:#0f6f6a; }
+.gdoc h3:nth-of-type(3n+3) { background:#b3122f; }
+.gvoc th { background:#eaf4f2; color:#0f6f6a; border-color:#bfe0da; }
+.gvoc td { border-color:#cfe3df; }
+.gdoc li::marker { color:#14306b; font-weight:800; }
+`;
+    return '';
+}
 
 /* هيدر الورقة ثابت من عندنا: اسم المالك ورقمه يمين، سطر الشركة شمال، وخط أحمر تقيل،
    وبعده عنوان الورقة بسطر عريض على اليمين، وخط رفيع. مفيش نص من الموظف بيدخل الهيدر. */
@@ -83,7 +142,7 @@ const GROUP_TITLE: Record<string, string> = {
     short: 'Answer the questions',
 };
 
-export function examHtml(exam: ExamData, teacher: boolean): string {
+export function examHtml(exam: ExamData, teacher: boolean, template: TemplateId = DEFAULT_TEMPLATE): string {
     const groups: { type: string; items: ExamQ[] }[] = [];
     exam.questions.forEach((item) => {
         const last = groups[groups.length - 1];
@@ -109,7 +168,7 @@ export function examHtml(exam: ExamData, teacher: boolean): string {
         .map((v) => `<tr><td>${esc(v.word)}</td><td dir="rtl">${esc(v.meaning)}</td><td>${esc(v.example)}</td></tr>`)
         .join('')}</table>`;
     const title = `${exam.title}${teacher ? ' — Teacher copy' : ''}`;
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAPER_CSS}</style></head><body>${head(title)}<div class="ginfo"><span>Name: ..............................</span><span>Class: ...........</span><span>Time: 1 hour 15 min</span><span>Total: ${exam.total} marks</span></div>${exam.grade ? `<div class="gnote">${esc(exam.grade)}</div>` : ''}${body}${vocab}</body></html>`;
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAPER_CSS}${themeCss(template)}</style></head><body>${head(title)}<div class="ginfo"><span>Name: ..............................</span><span>Class: ...........</span><span>Time: 1 hour 15 min</span><span>Total: ${exam.total} marks</span></div>${exam.grade ? `<div class="gnote">${esc(exam.grade)}</div>` : ''}${body}${vocab}</body></html>`;
 }
 
 /* ملفات الشرح والمذكرات (نص ماركداون من الموظف) بنفس ستايل الورقة.
@@ -140,7 +199,7 @@ const ADMIN_HEAD =
 /* كلام الموظف للمالك: مبيطلعش على الورقة، الورقة فيها الدرس بس. */
 const PREAMBLE = /(سيادة المالك|يا مالك|يا فندم|إليك الملف|الملف النهائي|الملف المجمع|تفضل الملف|أهلاً بك|مرحبا بك|مرحباً بك|كما طلبت|بناء على طلبك|بناءً على طلبك|بناءا على طلبك|نتمنى لك|أتمنى لك|لا تتردد|تحت أمرك|هل تريد أن|هل تحب أن|قم بنسخ|انسخ هذا|هذا هو الملف|ما يحتاج قرارك|قرارك|الاعتماد النهائي|هل يتم اعتماد|المذكرة القادمة|لإدراجه في|اعتماد هذا الشكل|ملاحظة للمالك|للعلم فقط)/;
 
-export function docHtml(title: string, markdown: string): string {
+export function docHtml(title: string, markdown: string, template: TemplateId = DEFAULT_TEMPLATE): string {
     const lines = decodeEntities(String(markdown || ''))
         .replace(/\r/g, '')
         /* الموظف بيكتب رقم البند جوه نجمة تقيل: **1. السؤال** — بنفكها عشان البند يترقم ويتظبط. */
@@ -421,7 +480,7 @@ export function docHtml(title: string, markdown: string): string {
         })
         .join('');
 
-    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}</style></head><body dir="rtl">${head(docTitle)}<div class="gdoc">${render}</div></body></html>`;
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(name)}</title><style>${PAPER_CSS}${themeCss(template)}</style></head><body dir="rtl">${head(docTitle)}<div class="gdoc">${render}</div></body></html>`;
 }
 
 /* ——— الورقة المصححة: علامة بالأحمر جنب كل سؤال، إجابة الطالب، والدرجة مكتوبة على الورقة.

@@ -1142,3 +1142,7 @@ body { background: #060b1c; }
         font-size: 16px !important;
     }
 }
+
+/* اختيار شكل الورق جوه شاشة الموظف: بيفضل في سطر الإدخال ومابيكسرش العرض على الموبايل. */
+.ms-paper-pick { flex: 0 1 190px; min-width: 0; max-width: 220px; font-size: 14px; }
+@media (max-width: 640px) { .ms-paper-pick { flex: 1 1 100%; max-width: none; } }

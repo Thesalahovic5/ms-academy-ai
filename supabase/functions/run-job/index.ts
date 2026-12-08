@@ -12,7 +12,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 /* نفس قوالب الورق اللي البرنامج بيستخدمها — نسخة من app/src/examdoc.ts (متعدّلش هنا، عدّل الأصل وانسخ). */
-import { docHtml, examHtml, parseExam } from './examdoc.ts';
+import { asTemplate, docHtml, examHtml, parseExam } from './examdoc.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -173,13 +173,15 @@ async function queueDelivery(jobId: string): Promise<void> {
         .limit(1);
     const text = String((final && final[0] && final[0].content) || '');
     if (!text) return;
+    const { data: jobRow } = await db.from('jobs').select('*').eq('id', jobId).limit(1);
+    const template = asTemplate(jobRow && jobRow[0] && jobRow[0].template);
     const exam = parseExam(text);
     const files = exam
         ? [
-              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false) },
-              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true) },
+              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false, template) },
+              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true, template) },
           ]
-        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text) }];
+        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text, template) }];
     const { error } = await db.from('deliveries').insert(files.map((file) => ({ job_id: jobId, ...file })));
     if (error) throw new Error(`delivery: ${error.message}`);
     await db.from('jobs').update({ delivery: 'requested' }).eq('id', jobId);

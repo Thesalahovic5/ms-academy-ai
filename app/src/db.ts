@@ -1,4 +1,4 @@
-import { docHtml, examHtml, parseExam } from './examdoc';
+import { asTemplate, docHtml, examHtml, parseExam } from './examdoc';
 /* اتصال البرنامج بقاعدة بياناته الحقيقية (Supabase).
    المفتاح اللي هنا هو الـpublishable، آمن في المتصفح.
    الحماية الحقيقية في القاعدة نفسها: كل صف مربوط بصاحب الحساب (auth.uid)
@@ -196,11 +196,11 @@ export type JobRecord = {
     created_at: string;
 };
 
-export async function createJob(request: string): Promise<JobRecord> {
+export async function createJob(request: string, template: string = 'classic'): Promise<JobRecord> {
     const rows = await rest<JobRecord[]>('jobs', {
         method: 'POST',
         headers: { prefer: 'return=representation' },
-        body: JSON.stringify({ request }),
+        body: JSON.stringify({ request, template }),
     });
     if (!rows.length) throw new DbError(500, 'insert_failed', 'ماحصلناش على رقم الشغل.');
     return rows[0];
@@ -354,13 +354,16 @@ async function queueDelivery(jobId: string): Promise<void> {
     const outs = await rest<{ content: string }[]>(`outputs?job_id=eq.${encodeURIComponent(jobId)}&is_final=is.true&select=content&limit=1`);
     if (!outs.length) return;
     const text = outs[0].content;
+    /* القالب اللي الموظف/الشاشة اختاره للشغلانة دي، والافتراضي ورقة الامتحان الكلاسيك. */
+    const jobRow = await rest<{ template?: string }[]>(`jobs?id=eq.${encodeURIComponent(jobId)}&select=*&limit=1`);
+    const template = asTemplate(jobRow[0] && jobRow[0].template);
     const exam = parseExam(text);
     const files = exam
         ? [
-              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false) },
-              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true) },
+              { file_name: `${exam.title} - Student.html`, mime: 'text/html', content: examHtml(exam, false, template) },
+              { file_name: `${exam.title} - Teacher.html`, mime: 'text/html', content: examHtml(exam, true, template) },
           ]
-        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text) }];
+        : [{ file_name: `work-${jobId.slice(0, 8)}.html`, mime: 'text/html', content: docHtml('', text, template) }];
     await rest('deliveries', {
         method: 'POST',
         headers: { prefer: 'return=minimal' },
