@@ -1,4 +1,5 @@
 html, body, #root { margin: 0; min-height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { background: #060b1c; }
 
 @font-face {
@@ -408,7 +409,7 @@ body { background: #060b1c; }
     background: rgba(6, 11, 28, 0.72);
     backdrop-filter: blur(8px);
 }
-.ms-search { position: relative; flex: 1; max-width: 520px; }
+.ms-search { position: relative; flex: 1; min-width: 0; max-width: 520px; }
 .ms-search-input {
     width: 100%;
     padding: 9px 14px;
@@ -981,9 +982,9 @@ body { background: #060b1c; }
 }
 .ms-ledger-kind.is-in { color: #7ef0c0; border-color: rgba(126, 240, 192, 0.4); }
 .ms-ledger-kind.is-out { color: #ffc98a; border-color: rgba(255, 201, 138, 0.4); }
-.ms-ledger-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ms-ledger-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 150px; }
 .ms-ledger-amount { font-size: 13px; font-weight: 800; color: #fff; }
-.ms-ledger-meta { font-size: 11px; color: var(--ms-ink-2); line-height: 1.7; }
+.ms-ledger-meta { font-size: 11px; color: var(--ms-ink-2); line-height: 1.7; overflow-wrap: anywhere; }
 .ms-ledger-note { font-size: 10.5px; color: #93a6c9; line-height: 1.7; }
 @media (min-width: 901px) {
     .ms-form-grid { grid-template-columns: repeat(3, 1fr); }
@@ -1129,3 +1130,14 @@ body { background: #060b1c; }
 .ms-team-compact .ms-person-name { font-size: 10.5px; line-height: 14px; text-align: center; }
 @media (min-width: 760px) { .ms-team-compact { grid-template-columns: repeat(4, 1fr); } }
 @media (min-width: 1100px) { .ms-team-compact { grid-template-columns: repeat(6, 1fr); } }
+
+
+/* iOS Safari بيزوّم الصفحة كلها لما تلمس حقل خطه أصغر من 16px.
+   على الموبايل بس بنرفع خط الحقول لـ16px عشان الكتابة تفضل زي ما هي. */
+@media (max-width: 640px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+        font-size: 16px !important;
+    }
+}
