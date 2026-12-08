@@ -412,6 +412,7 @@ body { background: #060b1c; }
 .ms-search { position: relative; flex: 1; min-width: 0; max-width: 520px; }
 .ms-search-input {
     width: 100%;
+    box-sizing: border-box;
     padding: 9px 14px;
     border-radius: 999px;
     border: 1px solid var(--ms-line);
