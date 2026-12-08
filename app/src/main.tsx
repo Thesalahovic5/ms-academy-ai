@@ -11,3 +11,6 @@ createRoot(document.getElementById('root')!).render(
         <UpdateBanner />
     </FileRouter>,
 );
+
+/* شاشة البداية (اللوجو) بتتشال أول ما البرنامج يشتغل. */
+requestAnimationFrame(() => document.getElementById('boot')?.remove());

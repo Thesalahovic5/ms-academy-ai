@@ -7,6 +7,7 @@ import { countJobsWaiting, listRecentTasks, TaskRow } from './db';
 import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
+import logoBadge from './photos/logo-badge.png';
 import { docHtml, examHtml, parseExam } from './examdoc';
 import { DbError, FUNCTIONS_URL, createJob, finalOutput, readJob, retryJob, startJob } from './db';
 
@@ -166,19 +167,8 @@ function Icon({ name }: { name: string }) {
 }
 
 function Logo() {
-    return (
-        <svg className="ms-logo" viewBox="0 0 48 48" aria-hidden="true">
-            <defs>
-                <linearGradient id="msLogo" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#38bdf8" />
-                    <stop offset="1" stopColor="#7c5cff" />
-                </linearGradient>
-            </defs>
-            <path d="M24 5 44 14 24 23 4 14z" fill="url(#msLogo)" />
-            <path d="M11 19v9c0 4 6 7 13 7s13-3 13-7v-9l-13 6z" fill="#0b1229" stroke="url(#msLogo)" strokeWidth="2" />
-            <path d="M24 26v14M18 40h12" stroke="url(#msLogo)" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-    );
+    /* اللوجو الحقيقي: صورته هو وابنه عمر، نفس اللي على أغلفة المذكرات. */
+    return <img className="ms-logo" src={logoBadge} alt="إم إس أكاديمي" />;
 }
 
 /* ——— البيانات الحقيقية ——— */
