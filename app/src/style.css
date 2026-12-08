@@ -346,7 +346,7 @@ body { background: #060b1c; }
 }
 
 .ms-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.ms-logo { width: 40px; height: 40px; flex: none; border-radius: 50%; object-fit: cover; background: #060b1c; filter: drop-shadow(0 0 10px rgba(179, 18, 47, 0.35)); }
+.ms-logo { width: 46px; height: 46px; flex: none; border-radius: 50%; object-fit: cover; background: #060b1c; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
 .ms-brand-text { display: flex; flex-direction: column; gap: 1px; }
 .ms-brand-name { font-size: 15px; font-weight: 800; color: #fff; letter-spacing: 0.2px; }
 .ms-brand-sub { font-size: 10.5px; color: var(--ms-ink-2); }
