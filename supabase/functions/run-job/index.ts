@@ -18,6 +18,9 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
+/* موديل احتياطي (Groq): بيتنادي لو كل موديلات جوجل رجّعت مشغول أو فشلت. */
+const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY') || '';
+const GROQ_MODEL = Deno.env.get('GROQ_MODEL') || 'llama-3.3-70b-versatile';
 const FUNCTION_URL = Deno.env.get('FUNCTION_URL') || ''; // مثال: https://<ref>.functions.supabase.co/run-job
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
@@ -57,6 +60,26 @@ class PrivacyError extends Error {
 const MODELS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(
     (name, index, all) => Boolean(name) && all.indexOf(name) === index,
 );
+
+/* الموديل الاحتياطي: Groq بنفس شكل OpenAI. بيرجّع نص الرد أو يرمي خطأ واضح. */
+async function groq(prompt: string, json = false, temperature = 0.4): Promise<string> {
+    if (!GROQ_API_KEY) throw new Error('groq_not_configured');
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${GROQ_API_KEY}` },
+        body: JSON.stringify({
+            model: GROQ_MODEL,
+            temperature,
+            messages: [{ role: 'user', content: prompt }],
+            ...(json ? { response_format: { type: 'json_object' } } : {}),
+        }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`groq: ${data?.error?.message || response.status}`);
+    const text = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!text) throw new Error('groq: empty answer');
+    return text;
+}
 
 async function model(prompt: string, json = false, temperature = 0.4): Promise<string> {
     const findings = privacyFindings(prompt);
@@ -98,6 +121,17 @@ async function model(prompt: string, json = false, temperature = 0.4): Promise<s
                 continue;
             }
             return text;
+        }
+    }
+    /* كل موديلات جوجل فشلت: بنجرب الموديل الاحتياطي قبل ما نسيب الشغل يوقف. */
+    if (GROQ_API_KEY) {
+        for (let attempt = 0; attempt <= waits.length; attempt += 1) {
+            if (attempt) await new Promise((resolve) => setTimeout(resolve, waits[attempt - 1]));
+            try {
+                return await groq(prompt, json, temperature);
+            } catch (problem) {
+                lastMessage = String((problem as Error)?.message || problem);
+            }
         }
     }
     throw new TransientError(lastMessage.slice(0, 200) || 'busy');
@@ -400,7 +434,7 @@ Deno.serve(async (request: Request) => {
         new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
 
     if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: 'not_configured', missing: ['SUPABASE_URL', 'SERVICE_ROLE'] }, 503);
-    if (!GEMINI_API_KEY) return json({ error: 'not_configured', missing: ['GEMINI_API_KEY'] }, 503);
+    if (!GEMINI_API_KEY && !GROQ_API_KEY) return json({ error: 'not_configured', missing: ['GEMINI_API_KEY', 'GROQ_API_KEY'] }, 503);
 
     const authorization = request.headers.get('authorization') || '';
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
@@ -414,6 +448,17 @@ Deno.serve(async (request: Request) => {
     } catch (_problem) {
         /* body مش JSON */
     }
+    /* فحص حقيقي للموديل الاحتياطي: بيرجّع رد فعلي من الموديل، مش مجرد «متظبط». */
+    if ((payload as { probe?: boolean }).probe) {
+        const started = Date.now();
+        try {
+            const text = await groq('اكتب جملة عربية واحدة قصيرة تقول إن الموديل الاحتياطي شغال.');
+            return json({ ok: true, provider: 'groq', model: GROQ_MODEL, ms: Date.now() - started, text });
+        } catch (problem) {
+            return json({ ok: false, provider: 'groq', model: GROQ_MODEL, error: String((problem as Error)?.message || problem) }, 502);
+        }
+    }
+
     const url = new URL(request.url);
     const jobId = String(payload.jobId || url.searchParams.get('jobId') || '');
     if (!jobId) return json({ error: 'jobId_required' }, 400);
