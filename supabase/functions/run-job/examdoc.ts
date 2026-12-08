@@ -171,10 +171,12 @@ export function docHtml(title: string, markdown: string): string {
             .replace(/\u0001/g, '<span class="gblank"></span>');
 
     /* اتجاه السطر من لغته: عربي أكتر من إنجليزي يبقى RTL، والعكس LTR. */
+    /* الاتجاه بيتبع أول حرف حقيقي في السطر، مش أكتر حروف: جملة تبدأ عربي
+       تفضل يمين حتى لو فيها كلمات إنجليزي، وسطر إنجليزي بحت يفضل شمال. */
     const dirOf = (text: string) => {
-        const ar = (text.match(/[\u0600-\u06FF]/g) || []).length;
-        const en = (text.match(/[A-Za-z]/g) || []).length;
-        return ar >= en ? 'rtl' : 'ltr';
+        const first = /[A-Za-z\u0600-\u06FF]/.exec(String(text || ''));
+        if (!first) return 'rtl';
+        return /[\u0600-\u06FF]/.test(first[0]) ? 'rtl' : 'ltr';
     };
 
     /* اختيارات مكتوبة على نفس سطر السؤال: a) go b) goes c) going d) gone */
