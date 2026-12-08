@@ -1532,6 +1532,13 @@ function ServiceCard({ lang }: { lang: Lang }) {
 
 export function Director({ lang, log }: { lang: Lang; log: LogMap }) {
     const waiting = employees.filter((employee) => waitingOn(employee));
+    /* نفس الرقم الحقيقي اللي في الرئيسية: شغل مستني موافقة من القاعدة. */
+    const [waitingJobs, setWaitingJobs] = useState<number | null>(null);
+    useEffect(() => {
+        let alive = true;
+        countJobsWaiting().then((n) => { if (alive) setWaitingJobs(n); }).catch(() => { if (alive) setWaitingJobs(null); });
+        return () => { alive = false; };
+    }, []);
     const approvals = pendingApprovals();
     const sent = Object.values(log || {}).reduce((total, rows) => total + (rows ? rows.length : 0), 0);
     return (
