@@ -20,7 +20,7 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY') || '';
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 /* موديل احتياطي (Groq): بيتنادي لو كل موديلات جوجل رجّعت مشغول أو فشلت. */
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY') || '';
-const GROQ_MODEL = Deno.env.get('GROQ_MODEL') || 'llama-3.3-70b-versatile';
+const GROQ_MODEL = Deno.env.get('GROQ_MODEL') || 'openai/gpt-oss-120b';
 const FUNCTION_URL = Deno.env.get('FUNCTION_URL') || ''; // مثال: https://<ref>.functions.supabase.co/run-job
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
@@ -449,6 +449,13 @@ Deno.serve(async (request: Request) => {
         /* body مش JSON */
     }
     /* فحص حقيقي للموديل الاحتياطي: بيرجّع رد فعلي من الموديل، مش مجرد «متظبط». */
+    /* قائمة الموديلات المتاحة على حساب Groq ده (الفحص بس، من غير أي بيانات). */
+    if ((payload as { models?: boolean }).models) {
+        const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: 'Bearer ' + GROQ_API_KEY } });
+        const d = await r.json().catch(() => ({}));
+        return json({ ok: r.ok, status: r.status, ids: (d?.data || []).map((x: { id: string }) => x.id) });
+    }
+
     if ((payload as { probe?: boolean }).probe) {
         const started = Date.now();
         try {
