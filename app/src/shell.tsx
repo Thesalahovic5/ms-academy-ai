@@ -774,8 +774,6 @@ export function Office({ employee, lang, log, add }: { employee: Employee; lang:
         setStoredQueue(queue);
     }, [queue]);
     const [draft, setDraft] = useState('');
-    /* شكل الورق اللي الموظف هيطلع الملف بيه، والافتراضي ورقة الامتحان الكلاسيك. */
-    const [paper, setPaper] = useState<TemplateId>('classic');
     const [sent, setSent] = useState(false);
     const entries = (log && log[employee.id]) || [];
     const waiting = waitingOn(employee);
@@ -1215,6 +1213,8 @@ function Tasks({
     const ar = lang === 'ar';
     const rows = Array.isArray(queue[employee.id]) ? queue[employee.id] : [];
     const [draft, setDraft] = useState('');
+    /* شكل الورق اللي الموظف هيطلع الملف بيه، والافتراضي ورقة الامتحان الكلاسيك. */
+    const [paper, setPaper] = useState<TemplateId>('classic');
     const { isOwnerUser } = useFileContext();
     const wake = useWakeAgent();
 
