@@ -1161,3 +1161,12 @@ body { background: #060b1c; }
 .ms-wordbank-word{display:inline-flex;align-items:baseline;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid var(--ms-line);background:#ffffff0d;font-size:11.5px;color:#cbd7f2}
 .ms-wordbank-word b{font-weight:600;color:#fff;direction:ltr}
 .ms-wordbank-word i{font-style:normal;color:var(--ms-ink-2)}
+
+/* العين جوه خانة كلمة السر: الزر فوق الخانة بالظبط، فمابيزحش الخانة ولا زر الدخول،
+   وحجمه ٣٦ بكسل عشان يتضغط بالإبهام على الموبايل. */
+.ms-signin .ms-pass-box{position:relative;display:block}
+.ms-signin .ms-pass-input{width:100%;padding-left:44px;padding-right:12px}
+.ms-signin .ms-pass-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:10px;background:transparent;color:var(--ms-ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ms-signin .ms-pass-eye:hover{color:#e8eefc}
+.ms-signin .ms-pass-eye:focus-visible{outline:2px solid var(--ms-line);outline-offset:2px}
+.ms-signin .ms-pass-eye[aria-pressed="true"]{color:#e8eefc}
