@@ -4,6 +4,9 @@ import { ASK_KIND_AR, Employee, employeeById, employees, waitingOn } from './emp
 import { Avatar } from './avatar';
 import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
 import { countJobsWaiting, listRecentTasks, TaskRow } from './db';
+import { SignInCard } from './signin';
+import { WordBank } from './wordbank';
+import { UpdateCard } from './updatecheck';
 import { VOICE } from './voice';
 import { DOCS } from './maktabaData';
 import ownerPhoto from './photos/owner.jpg';
@@ -341,6 +344,7 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
 
     return (
         <div className="ms-page">
+            <SignInCard lang={lang} />
             <section className="ms-hero">
                 <div className="ms-hero-text">
                     <h1 className="ms-hero-title">{t(lang, 'welcome')}</h1>
@@ -451,6 +455,10 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
                             <span>{lang === 'ar' ? 'موظف المكتبة' : 'Library employee'}</span>
                         </Link>
                     </div>
+                </section>
+
+                <section className="ms-card ms-card-update">
+                    <UpdateCard lang={lang} />
                 </section>
 
                 <section className="ms-card ms-card-activity">
@@ -888,6 +896,9 @@ export function Office({ employee, lang, log, add }: { employee: Employee; lang:
                     <p className="ms-note">
                         {lang === 'ar' ? 'الطلب بيتسجل في طابور الموظف ده، وهو اللي بينفذه ويخزن الملف هنا.' : 'The request goes into this employee’s queue; he runs it and stores the file here.'}
                     </p>
+                    {employee.id === 'vocab' || employee.id === 'exams' ? (
+                        <WordBank lang={lang} onUse={(text) => setDraft(text)} />
+                    ) : null}
 
                     <div className="ms-card-head">
                         <h2>{lang === 'ar' ? 'الطلبات اللي بعتها' : 'Requests you sent'}</h2>
@@ -986,7 +997,9 @@ export type JobRow = {
     remoteId?: string;
     output?: JobOutput;
     teacher?: JobOutput;
-    delivery: 'none' | 'ready' | 'requested';
+    delivery: 'none' | 'ready' | 'queued' | 'sent' | 'failed';
+    deliveryAt?: string;
+    deliveryError?: string;
 };
 
 const JOB_LABEL: Record<JobStatus, string> = {
@@ -1005,6 +1018,17 @@ const JOB_LABEL_EN: Record<JobStatus, string> = {
     failed: 'failed',
 };
 
+/* حالة التحويل على واتساب: البرنامج بيعرض الحالة الحقيقية بس.
+   «في الطابور» معناها اتسلم للخط ومستني، و«اتبعت» مابيحطهاش البرنامج أبدًا
+   من نفسه — بتيجي من الخط الرسمي لما يتوصل. */
+const DELIVERY_LABEL: Record<'none' | 'ready' | 'queued' | 'sent' | 'failed', { ar: string; en: string }> = {
+    none: { ar: 'لسه مااتحولش', en: 'Not sent yet' },
+    ready: { ar: 'جاهز للتحويل', en: 'Ready to send' },
+    queued: { ar: 'في الطابور — لسه مخرجش', en: 'In the queue — not sent yet' },
+    sent: { ar: 'اتبعت على واتساب', en: 'Sent on WhatsApp' },
+    failed: { ar: 'التحويل وقف', en: 'Sending failed' },
+};
+
 export function serviceBase(value: unknown): string {
     return typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
 }
@@ -1016,7 +1040,7 @@ export function serviceBase(value: unknown): string {
 export function jobFailureText(problem: unknown): string {
     if (problem instanceof DbError) {
         if (problem.status === 401 || problem.status === 403) {
-            return 'الجلسة انتهت. سجّل الدخول تاني من صفحة الطلاب، والطلب هيكمل.';
+            return 'محتاج تسجّل الدخول مرة واحدة من كارت الدخول اللي في الصفحة الرئيسية، وبعدها الطلب هيمشي عادي.';
         }
         if (problem.status === 429) {
             return problem.message && /[\u0600-\u06FF]/.test(problem.message)
@@ -1290,9 +1314,11 @@ function Tasks({
         URL.revokeObjectURL(url);
     };
 
-    const askDelivery = (row: JobRow) => {
-        patch(row.id, { delivery: 'requested' });
-        void wake.wakeAgent({
+    /* التحويل على واتساب: بنسجله «في الطابور» الأول، ولو التسليم نفسه اترفض
+       بنقول «التحويل وقف» مع السبب. مابنقولش «اتبعت» من عندنا أبدًا. */
+    const askDelivery = async (row: JobRow) => {
+        patch(row.id, { delivery: 'queued', deliveryError: undefined, deliveryAt: undefined });
+        const result = await wake.wakeAgent({
             content: {
                 type: 'company.deliver',
                 employee: { number: employee.number, id: employee.id, name: employee.name, duty: employee.duty },
@@ -1303,6 +1329,9 @@ function Tasks({
                 sentAt: new Date().toISOString(),
             },
         });
+        if (!result.ok) {
+            patch(row.id, { delivery: 'failed', deliveryError: result.message || 'التحويل مااتسجلش.' });
+        }
     };
 
     const produced = rows.filter((row) => row.status === 'done' && row.output);
@@ -1390,13 +1419,9 @@ function Tasks({
                                 <span className="ms-ledger-main">
                                     <span className="ms-ledger-amount">{row.output ? row.output.name : ''}</span>
                                     <span className="ms-ledger-meta">
-                                        {row.delivery === 'requested'
-                                            ? ar
-                                                ? 'اتطلب تحويله على واتساب من خط إنستنكت، ومستني التأكيد.'
-                                                : 'Handed to Instinct’s WhatsApp line, waiting for confirmation.'
-                                            : ar
-                                              ? 'جاهز. البرنامج مابيبعتش واتساب بنفسه.'
-                                              : 'Ready. The app cannot send WhatsApp itself.'}
+                                        {DELIVERY_LABEL[row.delivery][ar ? 'ar' : 'en']}
+                                        {row.delivery === 'failed' && row.deliveryError ? ` — ${row.deliveryError}` : ''}
+                                        {row.delivery === 'sent' && row.deliveryAt ? ` — ${row.deliveryAt}` : ''}
                                     </span>
                                 </span>
                                 <span className="ms-row-actions">
@@ -1408,9 +1433,15 @@ function Tasks({
                                             {ar ? 'نسخة المدرس' : 'Teacher copy'}
                                         </button>
                                     ) : null}
-                                    {row.delivery === 'none' || row.delivery === 'ready' ? (
-                                        <button type="button" className="ms-btn ms-btn-primary" onClick={() => askDelivery(row)} disabled={wake.busy}>
-                                            {ar ? 'حوّله على واتساب' : 'Send to WhatsApp'}
+                                    {row.delivery === 'none' || row.delivery === 'ready' || row.delivery === 'failed' ? (
+                                        <button type="button" className="ms-btn ms-btn-primary" onClick={() => void askDelivery(row)} disabled={wake.busy}>
+                                            {row.delivery === 'failed'
+                                                ? ar
+                                                    ? 'جرّب التحويل تاني'
+                                                    : 'Try sending again'
+                                                : ar
+                                                  ? 'حوّله على واتساب'
+                                                  : 'Send to WhatsApp'}
                                         </button>
                                     ) : null}
                                 </span>
@@ -1428,6 +1459,11 @@ function Tasks({
                         </p>
                     </div>
                 )}
+                <p className="ms-delivery-note">
+                    {ar
+                        ? 'التحويل على واتساب لسه بيتجهّز: هيكون من خط الشركة (01555537241) على المسار الرسمي، مش من موبايل شخصي. لحد ما الخط يتوصل، الملف بيفضل «في الطابور» ومش بيوصله حالة «اتبعت». أول 1000 رسالة خدمة في الشهر مجانية، وبعدها كل رسالة ليها سعر.'
+                        : 'Sending on WhatsApp is still being set up: it will go through the company line (01555537241) on the official route, never a personal phone. Until the line is connected a file stays “in the queue” and never shows as sent. The first 1,000 service messages each month are free; after that each message is charged.'}
+                </p>
             </section>
         </div>
     );
