@@ -3,7 +3,7 @@ import { FileButton, Link, useFileContext, useLocalState, useWakeAgent } from '@
 import { ASK_KIND_AR, Employee, employeeById, employees, waitingOn } from './employees';
 import { Avatar } from './avatar';
 import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
-import { countJobsWaiting, listRecentTasks, TaskRow } from './db';
+import { countJobsWaiting, listJobTasks, listRecentTasks, TaskRow } from './db';
 import { SignInCard } from './signin';
 import { WordBank } from './wordbank';
 import { UpdateCard } from './updatecheck';
@@ -98,6 +98,7 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/bank', key: 'bank', icon: 'abc' },
         { to: '/search', key: 'searchPage', icon: 'search' },
         { to: '/groups', key: 'groups', icon: 'users' },
+        { to: '/materials', key: 'materials', icon: 'upload' },
         { to: '/documents', key: 'documents', icon: 'file' },
         { to: '/analytics', key: 'analyticsPage', icon: 'chart' },
         { to: '/automation', key: 'automation', icon: 'bell' },
@@ -120,6 +121,7 @@ const EXTRA: Record<string, { ar: string; en: string }> = {
     bank: { ar: 'بنك الأسئلة', en: 'Question bank' },
     searchPage: { ar: 'بحث شامل', en: 'Search' },
     groups: { ar: 'المجموعات', en: 'Groups' },
+    materials: { ar: 'موادي', en: 'My materials' },
     documents: { ar: 'المستندات', en: 'Documents' },
     grading: { ar: 'تصحيح الأوراق', en: 'Paper grading' },
     analyticsPage: { ar: 'التحليلات', en: 'Analytics' },
@@ -161,6 +163,7 @@ function Icon({ name }: { name: string }) {
         calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
         globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z',
         search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16',
+        upload: 'M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
     };
     return (
         <svg className="ms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -289,6 +292,9 @@ export function Shell({ children, lang, setLang, pending }: { children: React.Re
                                 <span>{label(lang, item.key)}</span>
                             </Link>
                         ))}
+                        <div className="ms-mobile-version">
+                            <UpdateCard lang={lang} />
+                        </div>
                     </div>
                 ) : null}
                 <main className="ms-content">{children}</main>
@@ -328,173 +334,233 @@ function taskTimeText(iso: string, lang: Lang): string {
 }
 
 export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { text: string; at: string }[]> }) {
-    const waiting = employees.filter((employee) => waitingOn(employee));
-    /* أرقام حقيقية من القاعدة: الشغل المستني موافقة، وآخر شغل اتسجل. */
+    const ar = lang === 'ar';
+    /* أرقام حقيقية من القاعدة بس: آخر شغل، وعدد اللي مستني موافقة. */
     const [realTasks, setRealTasks] = useState<TaskRow[] | null>(null);
     const [waitingJobs, setWaitingJobs] = useState<number | null>(null);
+    const [tick, setTick] = useState(0);
+    const [hintSeen, setHintSeen] = useLocalState('ms-hint.v1', false);
+
     useEffect(() => {
         let alive = true;
-        listRecentTasks(6).then((rows) => { if (alive) setRealTasks(rows); }).catch(() => { if (alive) setRealTasks([]); });
+        listRecentTasks(3).then((rows) => { if (alive) setRealTasks(rows); }).catch(() => { if (alive) setRealTasks([]); });
         countJobsWaiting().then((n) => { if (alive) setWaitingJobs(n); }).catch(() => { if (alive) setWaitingJobs(null); });
         return () => { alive = false; };
-    }, []);
-    const approvals = pendingApprovals();
-    const sent = Object.values(log || {}).reduce((total, rows) => total + (rows ? rows.length : 0), 0);
-    const ready = employees.length - waiting.length;
+    }, [tick]);
+
+    /* الموظفين اللي بيستخدمهم أكتر، والباقي من شاشة الموظفين. */
+    const quickIds = ['exams', 'notes', 'vocab', 'grammar'];
+    const strip = quickIds
+        .map((id) => employees.find((employee) => employee.id === id))
+        .filter(Boolean)
+        .slice(0, 4) as typeof employees;
 
     return (
-        <div className="ms-page">
+        <div className="ms-page ms-home">
             <SignInCard lang={lang} />
-            <section className="ms-hero">
-                <div className="ms-hero-text">
-                    <h1 className="ms-hero-title">{t(lang, 'welcome')}</h1>
-                    <p className="ms-hero-sub">{t(lang, 'welcomeSub')}</p>
-                    <p className="ms-hero-slogan">{t(lang, 'slogan')}</p>
-                    <p className="ms-hero-owner">{t(lang, 'owner')} · <bdi>01555537241</bdi></p>
+
+            <header className="ms-home-head">
+                <div className="ms-home-id">
+                    <p className="ms-home-hi">{ar ? 'أهلاً يا مستر محمد' : 'Welcome, Mr Mohamed'}</p>
+                    <p className="ms-home-brand">{t(lang, 'brand')} · {t(lang, 'brandSub')}</p>
                 </div>
-                <img className="ms-hero-photo" src={ownerPhoto} alt={t(lang, 'owner')} />
+                <img className="ms-home-photo" src={ownerPhoto} alt={t(lang, 'owner')} />
+            </header>
+
+            {!hintSeen ? (
+                <div className="ms-hint">
+                    <p>{ar ? 'اكتب اللي عايزه في الخانة اللي تحت واضغط ابعت.' : 'Type what you want in the box below and press send.'}</p>
+                    <p>{ar ? 'الشركة بتقسم الشغل على موظفينها لوحدها، والملف بيرجعلك هنا.' : 'The company splits the work on its own and the file comes back here.'}</p>
+                    <button type="button" className="ms-hint-ok" onClick={() => setHintSeen(true)}>
+                        {ar ? 'تمام' : 'Got it'}
+                    </button>
+                </div>
+            ) : null}
+
+            <section className="ms-ask">
+                <HomeAsk lang={lang} onSent={() => { setHintSeen(true); setTick((n) => n + 1); }} />
             </section>
 
-            <section className="ms-stats">
-                <Stat value={String(employees.length)} labelText={t(lang, 'statsEmployees')} tone="blue" />
-                <Stat value={waitingJobs === null ? '—' : String(waitingJobs)} labelText={t(lang, 'statsWaiting')} tone="amber" />
-                <Stat value={String(DOCS.length)} labelText={t(lang, 'statsDocs')} tone="cyan" />
-                <Stat value={String(sent)} labelText={t(lang, 'statsSent')} tone="violet" />
+            <section className="ms-strip">
+                <div className="ms-strip-row">
+                    {strip.map((employee) => (
+                        <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-strip-person">
+                            <Avatar employee={employee} waiting={waitingOn(employee)} />
+                            <span>{employee.name}</span>
+                        </Link>
+                    ))}
+                </div>
+                <Link to="/employees" className="ms-strip-more">
+                    {ar ? 'اختار موظف' : 'Pick an employee'}
+                </Link>
             </section>
 
-            <div className="ms-grid">
-                <section className="ms-card ms-card-team">
-                    <div className="ms-card-head">
-                        <h2>{t(lang, 'teamTitle')}</h2>
-                        <Link to="/employees" className="ms-link">{t(lang, 'viewAll')}</Link>
-                    </div>
-                    <p className="ms-card-sub">{t(lang, 'teamSub')}</p>
-                    <div className="ms-team ms-team-compact">
-                        {employees.map((employee) => (
-                            <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person">
-                                <Avatar employee={employee} waiting={waitingOn(employee)} />
-                                <span className="ms-person-name">{employee.name}</span>
-                                <span className="ms-person-duty">{employee.duty}</span>
-                            </Link>
-                        ))}
-                    </div>
-                </section>
-
-                <section className="ms-card ms-card-assistant">
-                    <div className="ms-card-head">
-                        <h2>{t(lang, 'assistant')}</h2>
-                        <span className="ms-live">{lang === 'ar' ? 'شغال' : 'live'}</span>
-                    </div>
-                    <p className="ms-assistant-hello">{t(lang, 'assistantHello')}</p>
-                    <AssistantBox lang={lang} />
-                </section>
-
-                <section className="ms-card ms-card-chart">
-                    <div className="ms-card-head">
-                        <h2>{t(lang, 'chartTitle')}</h2>
-                    </div>
-                    <div className="ms-bars">
-                        <div className="ms-bar-row">
-                            <span className="ms-bar-label">{t(lang, 'statusWaiting')}</span>
-                            <span className="ms-bar">
-                                <span className="ms-bar-fill is-amber" style={{ width: `${(waiting.length / employees.length) * 100}%` }} />
-                            </span>
-                            <span className="ms-bar-value">{waiting.length}</span>
-                        </div>
-                        <div className="ms-bar-row">
-                            <span className="ms-bar-label">{t(lang, 'statusReady')}</span>
-                            <span className="ms-bar">
-                                <span className="ms-bar-fill is-cyan" style={{ width: `${(ready / employees.length) * 100}%` }} />
-                            </span>
-                            <span className="ms-bar-value">{ready}</span>
-                        </div>
-                    </div>
-                    <p className="ms-note">{t(lang, 'chartNote')}</p>
-                </section>
-
-                <section className="ms-card ms-card-approvals">
-                    <div className="ms-card-head">
-                        <h2>{t(lang, 'approvalTitle')}</h2>
-                        <Link to="/approvals" className="ms-link">{t(lang, 'viewAll')}</Link>
-                    </div>
-                    {approvals.length ? (
-                        approvals.slice(0, 2).map(({ employee, message }) => (
-                            <div className="ms-approval" key={employee.id}>
-                                <span className="ms-approval-who">{employee.name}</span>
-                                <span className="ms-approval-what">{message.ask.need}</span>
-                                <span className="ms-approval-actions">
-                                    <Link to={`/emp/${employee.id}`} className="ms-btn ms-btn-primary">{t(lang, 'review')}</Link>
+            <section className="ms-home-recent">
+                <div className="ms-home-recent-head">
+                    <h2>{ar ? 'آخر اللي الشركة عملته' : 'Latest from the company'}</h2>
+                    <Link to="/documents" className="ms-link">{ar ? 'الكل' : 'All'}</Link>
+                </div>
+                {realTasks === null ? (
+                    <p className="ms-note">{ar ? 'بيحمّل…' : 'Loading…'}</p>
+                ) : !realTasks.length ? (
+                    <p className="ms-note">{ar ? 'لسه مفيش شغل. اكتب أول طلب فوق.' : 'Nothing yet. Write your first request above.'}</p>
+                ) : (
+                    <ul className="ms-activity">
+                        {realTasks.map((row) => (
+                            <li key={row.id}>
+                                <span className={`ms-activity-dot${row.status === 'failed' ? ' is-bad' : ''}`} />
+                                <span className="ms-activity-text">
+                                    <b>{row.employee_name}</b>
+                                    {' · '}
+                                    {taskStatusText(row.status, lang)}
+                                    {' · '}
+                                    {taskTimeText(row.created_at, lang)}
                                 </span>
-                            </div>
-                        ))
-                    ) : (
-                        <p className="ms-note">{t(lang, 'approvalEmpty')}</p>
-                    )}
-                </section>
-
-                <section className="ms-card ms-card-quick">
-                    <div className="ms-card-head">
-                        <h2>{t(lang, 'quickAccess')}</h2>
-                    </div>
-                    <p className="ms-card-sub">{t(lang, 'quickSub')}</p>
-                    <div className="ms-quick">
-                        <Link to="/library" className="ms-quick-tile">
-                            <Icon name="file" />
-                            <span>{label(lang, 'exams')}</span>
-                        </Link>
-                        <Link to="/employees" className="ms-quick-tile">
-                            <Icon name="users" />
-                            <span>{label(lang, 'team')}</span>
-                        </Link>
-                        <Link to="/approvals" className="ms-quick-tile">
-                            <Icon name="check" />
-                            <span>{label(lang, 'approvals')}</span>
-                        </Link>
-                        <Link to="/emp/exams" className="ms-quick-tile">
-                            <Icon name="book" />
-                            <span>{lang === 'ar' ? 'موظف المكتبة' : 'Library employee'}</span>
-                        </Link>
-                    </div>
-                </section>
-
-                <section className="ms-card ms-card-update">
-                    <UpdateCard lang={lang} />
-                </section>
-
-                <section className="ms-card ms-card-activity">
-                    <div className="ms-card-head">
-                        <h2>{lang === 'ar' ? 'آخر شغل اتسجل' : 'Last work logged'}</h2>
-                    </div>
-                    {realTasks === null ? (
-                        <p className="ms-note">{lang === 'ar' ? 'بيحمّل…' : 'Loading…'}</p>
-                    ) : !realTasks.length ? (
-                        <p className="ms-note">{lang === 'ar' ? 'لسه مفيش شغل متسجل في القاعدة.' : 'No work logged in the database yet.'}</p>
-                    ) : (
-                        <ul className="ms-activity">
-                            {realTasks.map((row) => (
-                                <li key={row.id}>
-                                    <span className={`ms-activity-dot${row.status === 'failed' ? ' is-bad' : ''}`} />
-                                    <span className="ms-activity-text">
-                                        <b>{row.employee_name}</b>
-                                        {' · '}
-                                        {taskStatusText(row.status, lang)}
-                                        {' · '}
-                                        {taskTimeText(row.created_at, lang)}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </section>
-            </div>
-
-            <section className="ms-trophy">
-                <div>
-                    <p className="ms-trophy-title">{t(lang, 'trophy')}</p>
-                    <p className="ms-trophy-slogan">{t(lang, 'slogan')}</p>
-                </div>
-                <p className="ms-trophy-name">{t(lang, 'owner')}</p>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </section>
+
+            {waitingJobs !== null && waitingJobs > 0 ? (
+                <Link to="/approvals" className="ms-home-waiting">
+                    {ar ? `${waitingJobs} مستنيين موافقتك ←` : `${waitingJobs} waiting for your approval →`}
+                </Link>
+            ) : null}
+        </div>
+    );
+}
+
+/* خانة الطلب: هي كل المنتج. بتعمل شغل حقيقي على السيرفر وبتعرض حالته،
+   ولما الملف يخلص بيبقى زر واحد لتنزيله. */
+function HomeAsk({ lang, onSent }: { lang: Lang; onSent: () => void }) {
+    const ar = lang === 'ar';
+    const [text, setText] = useState('');
+    const [phase, setPhase] = useState<'idle' | 'working' | 'done' | 'failed'>('idle');
+    const [note, setNote] = useState('');
+    const [file, setFile] = useState<{ name: string; text: string; format: string } | null>(null);
+    const [jobId, setJobId] = useState('');
+    const [who, setWho] = useState('');
+    const [pickOpen, setPickOpen] = useState(false);
+    const [sent, setSent] = useState('');
+    const examples = ar
+        ? ['اعمل امتحان أولى ثانوي من يونت 1 لـ 3', 'اكتب بوست عن Present Perfect', 'جهّزلي خطة مراجعة نصف المنهج']
+        : ['Make a Sec 1 exam, units 1 to 3', 'Write a Present Perfect post', 'Plan a mid-term revision'];
+
+    /* مين الموظف اللي أخد الطلب: بنقرا مهام الشغل نفسه، مش تخمين. */
+    useEffect(() => {
+        if (!jobId || phase !== 'working') return;
+        let alive = true;
+        const look = () => {
+            listJobTasks(jobId)
+                .then((rows) => {
+                    if (!alive || !rows.length) return;
+                    setWho(rows[0].employee_name);
+                })
+                .catch(() => undefined);
+        };
+        look();
+        const timer = window.setInterval(look, 4000);
+        return () => {
+            alive = false;
+            window.clearInterval(timer);
+        };
+    }, [jobId, phase]);
+
+    const send = (toEmployee?: { id: string; name: string }) => {
+        const request = text.trim();
+        if (!request || phase === 'working') return;
+        setPhase('working');
+        setFile(null);
+        setWho(toEmployee ? toEmployee.name : '');
+        setSent(request);
+        setNote(ar ? 'الطلب راح للموظف…' : 'Sent to the employee…');
+        onSent();
+        void submitJobLive(FUNCTIONS_URL, request, handle, undefined, 'classic', toEmployee ? { id: toEmployee.id, name: toEmployee.name } : undefined);
+        function handle(patch: { status?: string; reason?: string; output?: { name: string; text: string; format: string }; remoteId?: string }) {
+            if (patch.remoteId) setJobId(String(patch.remoteId));
+            if (patch.status === 'done') {
+                setPhase('done');
+                setText('');
+                setNote(ar ? 'الملف جاهز' : 'Ready');
+                setFile(patch.output ? { name: patch.output.name, text: patch.output.text, format: patch.output.format } : null);
+                return;
+            }
+            if (patch.status === 'failed') {
+                setPhase('failed');
+                setNote(patch.reason || (ar ? 'الطلب وقف. جرّب تاني.' : 'It stopped. Try again.'));
+                return;
+            }
+            if (patch.status === 'queued') setNote(ar ? 'في الطابور…' : 'Queued…');
+            else if (patch.status === 'running') setNote(patch.reason || (ar ? 'بيشتغل…' : 'Working…'));
+        }
+    };
+
+    const save = () => {
+        if (!file) return;
+        const type = file.format === 'html' ? 'text/html;charset=utf-8' : 'text/plain;charset=utf-8';
+        const blob = new Blob([file.text], { type });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = file.name;
+        anchor.click();
+        URL.revokeObjectURL(url);
+    };
+
+    return (
+        <div className="ms-ask-box">
+            <textarea
+                className="ms-ask-input"
+                value={text}
+                rows={3}
+                maxLength={3000}
+                placeholder={ar ? 'اكتب اللي عايزه… امتحان، مذكرة، بوست، خطة' : 'Write what you want: an exam, a note, a post, a plan'}
+                onChange={(event) => setText(event.target.value)}
+            />
+            <div className="ms-ask-chips">
+                {examples.map((example) => (
+                    <button key={example} type="button" className="ms-chip" onClick={() => setText(example)}>
+                        {example}
+                    </button>
+                ))}
+            </div>
+            <button type="button" className="ms-ask-send" onClick={() => send()} disabled={!text.trim() || phase === 'working'}>
+                {phase === 'working' ? (ar ? 'شغال…' : 'Working…') : ar ? 'ابعت' : 'Send'}
+            </button>
+            {who ? (
+                <p className="ms-ask-who">
+                    {ar ? `الموظف: ${who}` : `Employee: ${who}`}
+                    <button type="button" className="ms-ask-change" onClick={() => setPickOpen((open) => !open)}>
+                        {ar ? 'غيّر' : 'Change'}
+                    </button>
+                </p>
+            ) : null}
+            {pickOpen ? (
+                <div className="ms-ask-picker">
+                    {employees.slice(0, 8).map((employee) => (
+                        <button
+                            key={employee.id}
+                            type="button"
+                            className="ms-chip"
+                            onClick={() => {
+                                setPickOpen(false);
+                                send({ id: employee.id, name: employee.name });
+                            }}
+                        >
+                            {employee.name}
+                        </button>
+                    ))}
+                    <p className="ms-note">{ar ? 'هيبعت نفس الطلب للموظف اللي تختاره.' : 'Sends the same request to the employee you pick.'}</p>
+                </div>
+            ) : null}
+            {note ? <p className={`ms-ask-note${phase === 'failed' ? ' is-bad' : ''}`}>{note}</p> : null}
+            {file ? (
+                <button type="button" className="ms-btn ms-btn-primary ms-ask-file" onClick={save}>
+                    {ar ? `نزّل ${file.name}` : `Download ${file.name}`}
+                </button>
+            ) : null}
+            {sent && phase !== 'idle' ? null : null}
         </div>
     );
 }
@@ -1148,13 +1214,14 @@ export async function submitJobLive(
     onUpdate: (patch: Partial<JobRow>) => void,
     existingJobId?: string,
     template?: string,
+    target?: { id: string; name: string },
 ): Promise<void> {
     let jobId = existingJobId || '';
     if (jobId) {
         onUpdate({ status: 'queued', remoteId: jobId, reason: undefined });
     } else {
         try {
-            const job = await createJob(title, template);
+            const job = await createJob(title, template, target ? target.id : '');
             jobId = job.id;
             onUpdate({ status: 'queued', remoteId: jobId });
         } catch (problem) {

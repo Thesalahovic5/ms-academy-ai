@@ -21,6 +21,7 @@ import { BankScreen } from './bank';
 import { SearchScreen } from './search';
 import { GroupsScreen } from './groups';
 import { DocumentsScreen } from './documents';
+import { MaterialsScreen } from './materials';
 import { GradingScreen } from './grading';
 import { AnalyticsScreen } from './analytics';
 import { AutomationScreen } from './automation';
@@ -801,6 +802,7 @@ export function App() {
                 <Route path="/students" element={<StudentsScreen lang={lang} />} />
                 <Route path="/groups" element={<GroupsScreen lang={lang} />} />
                 <Route path="/documents" element={<DocumentsScreen lang={lang} />} />
+                <Route path="/materials" element={<MaterialsScreen lang={lang} />} />
                 <Route path="/grading" element={<GradingScreen lang={lang} />} />
                 <Route path="/analytics" element={<AnalyticsScreen lang={lang} />} />
                 <Route path="/automation" element={<AutomationScreen lang={lang} />} />

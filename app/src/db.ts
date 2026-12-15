@@ -82,42 +82,69 @@ export function signOut() {
     saveSession(null);
 }
 
-async function token(): Promise<string> {
+/* تجديد الجلسة مرة واحدة بس في نفس اللحظة.
+   سبب العطل اللي وقف الشغل: أكتر من نداء بيوصلوا في نفس الثانية والتوكن خلص،
+   فكل واحد بيطلب تجديد بنفس الـrefresh token. سوبابيز بتبدّل الـrefresh token
+   مع أول تجديد، فالطلب التاني بيترفض ويتمسح منه الجلسة كلها — والمالك بيشوف
+   «الجلسة انتهت» والشغل واقف في نصه. دلوقتي كل البرنامج بيستنى تجديد واحد. */
+let refreshInFlight: Promise<string> | null = null;
+
+async function refreshAccess(force: boolean): Promise<string> {
     const session = readSession();
     if (!session) throw new DbError(401, 'no_session', 'مفيش جلسة. سجّل الدخول الأول.');
-    if (Date.now() < session.expires_at) return session.access_token;
-    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-        method: 'POST',
-        headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' },
-        body: JSON.stringify({ refresh_token: session.refresh_token }),
-    });
-    if (!response.ok) {
-        saveSession(null);
-        throw await failure(response);
+    if (!force && Date.now() < session.expires_at) return session.access_token;
+    if (!refreshInFlight) {
+        refreshInFlight = (async () => {
+            const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+                method: 'POST',
+                headers: { apikey: SUPABASE_KEY, 'content-type': 'application/json' },
+                body: JSON.stringify({ refresh_token: session.refresh_token }),
+            });
+            if (!response.ok) {
+                /* الجلسة بتتمسح بس لما auth ترفض التوكن نفسه. لو النت قطع أو السيرفر
+                   وقع، الجلسة بتفضل مكانها والشغل بيكمّل بعد ما النت يرجع. */
+                if (response.status === 400 || response.status === 401 || response.status === 403) saveSession(null);
+                throw await failure(response);
+            }
+            const data = (await response.json()) as { access_token: string; refresh_token: string; expires_in: number };
+            const next: Session = {
+                access_token: data.access_token,
+                refresh_token: data.refresh_token,
+                expires_at: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000,
+                email: session.email,
+            };
+            saveSession(next);
+            return next.access_token;
+        })();
+        const pending = refreshInFlight;
+        void pending.finally(() => {
+            if (refreshInFlight === pending) refreshInFlight = null;
+        });
     }
-    const data = (await response.json()) as { access_token: string; refresh_token: string; expires_in: number };
-    const next: Session = {
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-        expires_at: Date.now() + (Number(data.expires_in || 3600) - 60) * 1000,
-        email: session.email,
-    };
-    saveSession(next);
-    return next.access_token;
+    return refreshInFlight;
+}
+
+async function token(force = false): Promise<string> {
+    return refreshAccess(force);
 }
 
 async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const access = await token();
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
-        ...init,
-        headers: {
-            apikey: SUPABASE_KEY,
-            authorization: `Bearer ${access}`,
-            'content-type': 'application/json',
-            accept: 'application/json',
-            ...(init.headers || {}),
-        },
-    });
+    const send = (access: string) =>
+        fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+            ...init,
+            headers: {
+                apikey: SUPABASE_KEY,
+                authorization: `Bearer ${access}`,
+                'content-type': 'application/json',
+                accept: 'application/json',
+                ...(init.headers || {}),
+            },
+        });
+    let response = await send(await token());
+    if (response.status === 401) {
+        /* التوكن كان لسه صالح لما قرأناه وانتهى في نفس الثانية: بنجدّد مرة وبنعيد النداء. */
+        response = await send(await token(true));
+    }
     if (!response.ok) throw await failure(response);
     if (response.status === 204) return undefined as unknown as T;
     /* PostgREST بيرجع 201 بجسم فاضي مع return=minimal — من غير السطر ده
@@ -196,11 +223,11 @@ export type JobRecord = {
     created_at: string;
 };
 
-export async function createJob(request: string, template: string = 'classic'): Promise<JobRecord> {
+export async function createJob(request: string, template: string = 'classic', employeeId: string = ''): Promise<JobRecord> {
     const rows = await rest<JobRecord[]>('jobs', {
         method: 'POST',
         headers: { prefer: 'return=representation' },
-        body: JSON.stringify({ request, template }),
+        body: JSON.stringify(employeeId ? { request, template, employee_id: employeeId } : { request, template }),
     });
     if (!rows.length) throw new DbError(500, 'insert_failed', 'ماحصلناش على رقم الشغل.');
     return rows[0];
@@ -240,12 +267,17 @@ export async function finalOutput(jobId: string): Promise<string> {
 
 /* بينادي دالة التنفيذ عشان تبدأ خطوة واحدة، وهي بتكمّل نفسها لوحدها. */
 export async function startJob(functionBase: string, jobId: string): Promise<void> {
-    const access = await token();
-    const response = await fetch(`${functionBase.replace(/\/+$/, '')}/run-job`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${access}`, apikey: SUPABASE_KEY },
-        body: JSON.stringify({ jobId }),
-    });
+    const call = (access: string) =>
+        fetch(`${functionBase.replace(/\/+$/, '')}/run-job`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${access}`, apikey: SUPABASE_KEY },
+            body: JSON.stringify({ jobId }),
+        });
+    let response = await call(await token());
+    if (response.status === 401) {
+        /* الجلسة انتهت في نفس اللحظة: بنجدّد وبنعيد البدء بدل ما الشغل يوقف. */
+        response = await call(await token(true));
+    }
     if (!response.ok) throw await failure(response);
 }
 
@@ -662,7 +694,120 @@ export async function listRecentTasks(limit = 6): Promise<TaskRow[]> {
     return rest<TaskRow[]>(`tasks?select=id,employee_name,title,status,created_at&order=created_at.desc&limit=${limit}`);
 }
 
+/* مهام شغل واحد: مين الموظف اللي أخده وإيه حالته. */
+export async function listJobTasks(jobId: string): Promise<TaskRow[]> {
+    return rest<TaskRow[]>(
+        `tasks?job_id=eq.${encodeURIComponent(jobId)}&select=id,employee_name,title,status,created_at&order=created_at.asc`,
+    );
+}
+
 export async function countJobsWaiting(): Promise<number> {
     const rows = await rest<{ id: string }[]>('jobs?status=eq.ready_for_approval&select=id&limit=200');
     return rows.length;
+}
+
+
+/* ——— مواد المالك المرجعية ———
+   الملفات بتتخزن في مخزن سوبابيز في فولدر باسم صاحب الحساب، والقاعدة بتحتفظ
+   بالاسم والنوع والحجم بس. كل حد بيشوف ملفاته هو بس، عن طريق سياسات القاعدة. */
+export type Material = {
+    id: string;
+    name: string;
+    mime: string;
+    size_bytes: number;
+    storage_path: string;
+    created_at: string;
+};
+
+export const MATERIAL_LIMIT_BYTES = 15 * 1024 * 1024;
+export const MATERIAL_ACCEPT = 'image/*,application/pdf,.doc,.docx,.txt,.md,.csv,.ppt,.pptx,.xls,.xlsx';
+
+/* صاحب الحساب من التوكن نفسه: مش محتاجين نداء زيادة للسيرفر. */
+function sessionUserId(): string {
+    const session = readSession();
+    if (!session) return '';
+    try {
+        const payload = session.access_token.split('.')[1] || '';
+        const text = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+        const data = JSON.parse(text) as { sub?: string };
+        return String(data.sub || '');
+    } catch (_problem) {
+        return '';
+    }
+}
+
+export async function listMaterials(): Promise<Material[]> {
+    return rest<Material[]>('materials?select=id,name,mime,size_bytes,storage_path,created_at&order=created_at.desc');
+}
+
+/* الرفع بيتبعت للمخزن على طول، وبعد ما ينجح بنسجل صف في القاعدة.
+   لو الصف فشل، الملف بيتمسح من المخزن عشان مايفضلش زبالة من غير سجل. */
+export async function uploadMaterial(file: File): Promise<Material> {
+    if (file.size > MATERIAL_LIMIT_BYTES) {
+        throw new DbError(413, 'too_large', 'الملف أكبر من ١٥ ميجا. اضغطه أو قسّمه وجرّب تاني.');
+    }
+    const uid = sessionUserId();
+    if (!uid) throw new DbError(401, 'no_session', 'محتاج تسجّل الدخول الأول.');
+    const safe = file.name.replace(/[^\w.\-\u0600-\u06FF ]+/g, '_').slice(-80);
+    const path = `${uid}/${Date.now()}-${safe}`;
+    const access = await token();
+    const response = await fetch(`${SUPABASE_URL}/storage/v1/object/materials/${encodeURI(path)}`, {
+        method: 'POST',
+        headers: {
+            apikey: SUPABASE_KEY,
+            authorization: `Bearer ${access}`,
+            'content-type': file.type || 'application/octet-stream',
+            'x-upsert': 'false',
+        },
+        body: file,
+    });
+    if (!response.ok) throw await failure(response);
+    try {
+        const rows = await rest<Material[]>('materials', {
+            method: 'POST',
+            headers: { prefer: 'return=representation' },
+            body: JSON.stringify({
+                name: file.name,
+                mime: file.type || 'application/octet-stream',
+                size_bytes: file.size,
+                storage_path: path,
+            }),
+        });
+        return rows[0];
+    } catch (problem) {
+        await fetch(`${SUPABASE_URL}/storage/v1/object/materials/${encodeURI(path)}`, {
+            method: 'DELETE',
+            headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${access}` },
+        }).catch(() => undefined);
+        throw problem;
+    }
+}
+
+export async function deleteMaterial(row: Material): Promise<void> {
+    const access = await token();
+    await fetch(`${SUPABASE_URL}/storage/v1/object/materials/${encodeURI(row.storage_path)}`, {
+        method: 'DELETE',
+        headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${access}` },
+    });
+    await rest(`materials?id=eq.${encodeURIComponent(row.id)}`, { method: 'DELETE', headers: { prefer: 'return=minimal' } });
+}
+
+/* لينك موقّت لفتح الملف أو تحميله، ساعة بس. */
+export async function materialLink(row: Material): Promise<string> {
+    const access = await token();
+    const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/materials/${encodeURI(row.storage_path)}`, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${access}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 3600 }),
+    });
+    if (!response.ok) throw await failure(response);
+    const data = (await response.json()) as { signedURL?: string };
+    return data.signedURL ? `${SUPABASE_URL}/storage/v1${data.signedURL}` : '';
+}
+
+export function humanSize(bytes: number): string {
+    if (!bytes) return '0';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
