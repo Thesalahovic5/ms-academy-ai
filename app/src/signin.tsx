@@ -11,6 +11,8 @@ export function SignInCard({ lang }: { lang: 'ar' | 'en' }) {
     const [password, setPassword] = useState('');
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState('');
+    /* العين: بتوري اللي المالك كتبه، وضغطة تانية بتخفيه. الافتراضي مخفي دايمًا. */
+    const [show, setShow] = useState(false);
 
     if (session) return null;
 
@@ -44,7 +46,34 @@ export function SignInCard({ lang }: { lang: 'ar' | 'en' }) {
                 </label>
                 <label className="ms-field">
                     <span>{ar ? 'كلمة السر' : 'Password'}</span>
-                    <input type="password" value={password} dir="ltr" onChange={(event) => setPassword(event.target.value)} />
+                    <span className="ms-pass-box">
+                        <input
+                            className="ms-pass-input"
+                            type={show ? 'text' : 'password'}
+                            value={password}
+                            dir="ltr"
+                            autoComplete="current-password"
+                            onChange={(event) => setPassword(event.target.value)}
+                        />
+                        <button
+                            type="button"
+                            className="ms-pass-eye"
+                            onClick={() => setShow((was) => !was)}
+                            aria-label={show ? (ar ? 'إخفاء كلمة السر' : 'Hide password') : ar ? 'إظهار كلمة السر' : 'Show password'}
+                            aria-pressed={show}
+                            title={show ? (ar ? 'إخفاء كلمة السر' : 'Hide password') : ar ? 'إظهار كلمة السر' : 'Show password'}
+                        >
+                            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M12 5c-5 0-8.6 4.4-9.7 6.1a1.6 1.6 0 0 0 0 1.8C3.4 14.6 7 19 12 19s8.6-4.4 9.7-6.1a1.6 1.6 0 0 0 0-1.8C20.6 9.4 17 5 12 5Zm0 11.2a4.2 4.2 0 1 1 0-8.4 4.2 4.2 0 0 1 0 8.4Zm0-1.9a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z"
+                                    fill="currentColor"
+                                />
+                                {show ? (
+                                    <path d="M4 20 20 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                                ) : null}
+                            </svg>
+                        </button>
+                    </span>
                 </label>
             </div>
             <div className="ms-row-actions">
