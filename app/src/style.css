@@ -1146,3 +1146,18 @@ body { background: #060b1c; }
 /* اختيار شكل الورق جوه شاشة الموظف: بيفضل في سطر الإدخال ومابيكسرش العرض على الموبايل. */
 .ms-paper-pick { flex: 0 1 190px; min-width: 0; max-width: 220px; font-size: 14px; }
 @media (max-width: 640px) { .ms-paper-pick { flex: 1 1 100%; max-width: none; } }
+
+.ms-update-card{display:flex;flex-direction:column;gap:8px}
+.ms-update-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.ms-update-head b{font-size:13px;color:#e8eefc}
+
+.ms-delivery-note{margin:12px 0 0;padding-top:9px;border-top:1px solid rgba(0,0,0,.08);font-size:11.5px;line-height:1.85;color:var(--ms-ink-2)}
+.ms-wordbank{margin:12px 0 4px;padding:12px;border:1px solid var(--ms-line);border-radius:14px;background:#ffffff09}
+.ms-wordbank-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:8px}
+.ms-wordbank-head b{font-size:13px;color:#e8eefc}
+.ms-wordbank-picks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.ms-wordbank-picks select{flex:1 1 140px;min-width:0;padding:7px 10px;border-radius:10px;border:1px solid var(--ms-line);background:#ffffff0f;color:#e8eefc;font-family:inherit;font-size:12px}
+.ms-wordbank-list{display:flex;flex-wrap:wrap;gap:6px;max-height:168px;overflow-y:auto;margin-bottom:8px}
+.ms-wordbank-word{display:inline-flex;align-items:baseline;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid var(--ms-line);background:#ffffff0d;font-size:11.5px;color:#cbd7f2}
+.ms-wordbank-word b{font-weight:600;color:#fff;direction:ltr}
+.ms-wordbank-word i{font-style:normal;color:var(--ms-ink-2)}
