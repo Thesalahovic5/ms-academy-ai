@@ -1,4 +1,4 @@
-import { asTemplate, docHtml, examHtml, parseExam } from './examdoc';
+import { asTemplate, docHtml, examHtml, parseExam, TemplateId } from './examdoc';
 /* اتصال البرنامج بقاعدة بياناته الحقيقية (Supabase).
    المفتاح اللي هنا هو الـpublishable، آمن في المتصفح.
    الحماية الحقيقية في القاعدة نفسها: كل صف مربوط بصاحب الحساب (auth.uid)
@@ -339,14 +339,16 @@ export type ApprovalRow = {
     output_id: string | null;
     status: 'pending' | 'approved' | 'rejected';
     created_at: string;
+    decided_at: string | null;
     request: string;
     content: string;
+    template: TemplateId;
 };
 
 export async function listApprovals(status: 'pending' | 'approved' | 'rejected' = 'pending'): Promise<ApprovalRow[]> {
     if (status === 'pending') await healApprovals();
     const rows = await rest<any[]>(
-        `approvals?status=eq.${status}&select=id,job_id,output_id,status,created_at,outputs(content),jobs(request)&order=created_at.desc&limit=30`,
+        `approvals?status=eq.${status}&select=id,job_id,output_id,status,created_at,decided_at,outputs(content),jobs(request,template)&order=created_at.desc&limit=30`,
     );
     return rows.map((row) => {
         const output = Array.isArray(row.outputs) ? row.outputs[0] : row.outputs;
@@ -357,8 +359,10 @@ export async function listApprovals(status: 'pending' | 'approved' | 'rejected' 
             output_id: row.output_id,
             status: row.status,
             created_at: row.created_at,
+            decided_at: row.decided_at ? String(row.decided_at) : null,
             request: String(job?.request || ''),
             content: String(output?.content || ''),
+            template: asTemplate(job?.template),
         };
     });
 }
@@ -689,6 +693,37 @@ export async function deleteReminder(id: string): Promise<void> {
 
 /* آخر شغل اتسجل — من جدول المهام الحقيقي، مش من ذاكرة الجهاز. */
 export type TaskRow = { id: string; employee_name: string; title: string | null; status: 'pending' | 'running' | 'done' | 'failed'; created_at: string };
+
+/* آخر شغل خلص: الشغلانة بعنوانها وملفها النهائي، مش اسم الموظف وحالته بس. */
+export type RecentJob = {
+    id: string;
+    request: string;
+    status: string;
+    created_at: string;
+    template: TemplateId;
+    employees: string[];
+    content: string;
+};
+
+export async function listRecentJobs(limit = 3): Promise<RecentJob[]> {
+    const rows = await rest<any[]>(
+        `jobs?status=in.(ready_for_approval,approved)&select=id,request,status,created_at,template,tasks(employee_name),outputs(content,is_final,created_at)&order=created_at.desc&limit=${limit}`,
+    );
+    return rows.map((row) => {
+        const tasks = Array.isArray(row.tasks) ? row.tasks : [];
+        const finals = (Array.isArray(row.outputs) ? row.outputs : []).filter((item: any) => item && item.is_final);
+        const final = finals.sort((a: any, b: any) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+        return {
+            id: String(row.id),
+            request: String(row.request || ''),
+            status: String(row.status || ''),
+            created_at: String(row.created_at || ''),
+            template: asTemplate(row.template),
+            employees: [...new Set(tasks.map((task: any) => String(task.employee_name || '')).filter(Boolean))] as string[],
+            content: String(final?.content || ''),
+        };
+    });
+}
 
 export async function listRecentTasks(limit = 6): Promise<TaskRow[]> {
     return rest<TaskRow[]>(`tasks?select=id,employee_name,title,status,created_at&order=created_at.desc&limit=${limit}`);

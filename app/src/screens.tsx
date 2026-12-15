@@ -8,6 +8,7 @@ import { DOCS, GRADES as UNITS } from './maktabaData';
 import { sortGrades } from './grades';
 import { parseExam } from './examdoc';
 import { DbError, ApprovalRow, decideApproval, listApprovals, readSession } from './db';
+import { DocSheet, JobFile, jobFiles, jobTitleOf, whenText } from './docsheet';
 
 /* ——— أجزاء مشتركة ——— */
 
@@ -316,19 +317,30 @@ function previewText(content: string): string {
     return text.length > 700 ? text.slice(0, 700) + '…' : text;
 }
 
-function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => void }) {
+function RealApprovals({
+    ar,
+    tab,
+    onCount,
+}: {
+    ar: boolean;
+    tab: 'pending' | 'approved' | 'rejected';
+    onCount: (counts: { pending: number; approved: number }) => void;
+}) {
     const signedIn = Boolean(readSession());
     const [rows, setRows] = useState<ApprovalRow[]>([]);
+    const [done, setDone] = useState<ApprovalRow[]>([]);
     const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState('');
+    const [open, setOpen] = useState<{ title: string; files: JobFile[] } | null>(null);
 
     const load = () => {
         if (!signedIn) return;
         setState('loading');
-        listApprovals('pending')
-            .then((list) => {
-                setRows(list);
+        Promise.all([listApprovals('pending'), listApprovals('approved').catch(() => [] as ApprovalRow[])])
+            .then(([pending, approved]) => {
+                setRows(pending);
+                setDone(approved);
                 setState('ready');
             })
             .catch((problem) => {
@@ -338,19 +350,30 @@ function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => v
     };
 
     React.useEffect(load, [signedIn]);
-    React.useEffect(() => onCount(rows.length), [rows.length]);
+    React.useEffect(() => onCount({ pending: rows.length, approved: done.length }), [rows.length, done.length]);
 
     const decide = async (row: ApprovalRow, verdict: 'approved' | 'rejected') => {
         setBusy(row.id);
         try {
             await decideApproval(row.id, verdict, row.job_id);
             setRows((prev) => prev.filter((item) => item.id !== row.id));
-            setNote(verdict === 'approved' ? 'اتسجلت موافقتك والملف بقى معتمد. اتكتب طلب تسليم للواتساب بحالة "مستني"؛ الملف ماتبعتش لسه، والبرنامج مابيبعتش واتساب بنفسه.' : 'اتسجل رفضك، والموظف هيعيد الشغل.');
+            if (verdict === 'approved') setDone((prev) => [{ ...row, status: 'approved' }, ...prev]);
+            setNote(
+                verdict === 'approved'
+                    ? 'اتسجلت موافقتك والملف بقى معتمد. الملف موجود تحت في «وافقت عليها»، وفي مركز المستندات كمان.'
+                    : 'اتسجل رفضك، والموظف هيعيد الشغل.',
+            );
         } catch (problem) {
             setNote(problem instanceof DbError ? problem.message : 'القرار ماتسجلش.');
         } finally {
             setBusy('');
         }
+    };
+
+    const openRow = (row: ApprovalRow) => {
+        const title = jobTitleOf(row.content, row.request);
+        const files = jobFiles(row.content, row.template, row.request, row.job_id);
+        if (files.length) setOpen({ title, files });
     };
 
     if (!signedIn) {
@@ -361,12 +384,48 @@ function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => v
                 </div>
                 <p className="ms-note">
                     {ar
-                        ? 'سجّل الدخول بحسابك في صفحة الطلاب عشان تشوف الملفات اللي الموظفين خلصوها فعلًا. مفيش ملف بيظهر هنا غير لما يبقى موجود في القاعدة.'
-                        : 'Sign in with your account on the students page to see files employees actually finished. Nothing appears here unless it exists in the database.'}
+                        ? 'سجّل الدخول بحسابك عشان تشوف الملفات اللي الموظفين خلصوها فعلًا.'
+                        : 'Sign in to see the files your employees actually finished.'}
                 </p>
             </section>
         );
     }
+
+    if (tab === 'approved') {
+        return (
+            <section className="ms-card">
+                <div className="ms-card-head">
+                    <h2>{ar ? 'الملفات اللي وافقت عليها' : 'Files you approved'}</h2>
+                    <button type="button" className="ms-btn ms-btn-ghost" onClick={load} disabled={state === 'loading'}>
+                        {ar ? 'حدّث' : 'Refresh'}
+                    </button>
+                </div>
+                {note ? <p className="ms-note">{note}</p> : null}
+                {state === 'loading' ? <p className="ms-note">{ar ? 'بقرا من القاعدة…' : 'Reading from the database…'}</p> : null}
+                {state === 'ready' && !done.length ? (
+                    <p className="ms-note">{ar ? 'لسه مفيش ملف وافقت عليه.' : 'You have not approved a file yet.'}</p>
+                ) : null}
+                {done.filter((row, index, list) => list.findIndex((item) => item.job_id === row.job_id) === index).map((row) => (
+                    <article className="ms-approval-card" key={row.id}>
+                        <div className="ms-approval-body">
+                            <div className="ms-approval-top">
+                                <span className="ms-approval-who">{jobTitleOf(row.content, row.request)}</span>
+                                <span className="ms-kind ms-when">{whenText(row.decided_at || row.created_at, ar)}</span>
+                            </div>
+                            <div className="ms-row-actions">
+                                <button type="button" className="ms-btn ms-btn-primary" onClick={() => openRow(row)}>
+                                    {ar ? 'افتح الملف' : 'Open the file'}
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                ))}
+                {open ? <DocSheet title={open.title} files={open.files} onClose={() => setOpen(null)} /> : null}
+            </section>
+        );
+    }
+
+    if (tab === 'rejected') return null;
 
     return (
         <section className="ms-card">
@@ -385,33 +444,25 @@ function RealApprovals({ ar, onCount }: { ar: boolean; onCount: (n: number) => v
                 <article className="ms-approval-card" key={row.id}>
                     <div className="ms-approval-body">
                         <div className="ms-approval-top">
-                            <span className="ms-approval-who">{row.request || (ar ? 'طلب من غير عنوان' : 'Untitled request')}</span>
-                            <span className="ms-kind">{new Date(row.created_at).toLocaleString('ar-EG')}</span>
+                            <span className="ms-approval-who">{jobTitleOf(row.content, row.request)}</span>
+                            <span className="ms-kind ms-when">{whenText(row.created_at, ar)}</span>
                         </div>
-                        <p className="ms-approval-detail">
-                            {previewText(row.content)}
-                        </p>
+                        <p className="ms-approval-detail">{previewText(row.content)}</p>
                         <div className="ms-row-actions">
-                            <button
-                                type="button"
-                                className="ms-btn ms-btn-primary"
-                                disabled={busy === row.id}
-                                onClick={() => void decide(row, 'approved')}
-                            >
+                            <button type="button" className="ms-btn ms-btn-primary" disabled={busy === row.id} onClick={() => void decide(row, 'approved')}>
                                 {ar ? 'وافق على الملف' : 'Approve'}
                             </button>
-                            <button
-                                type="button"
-                                className="ms-btn ms-btn-ghost"
-                                disabled={busy === row.id}
-                                onClick={() => void decide(row, 'rejected')}
-                            >
+                            <button type="button" className="ms-btn ms-btn-ghost" disabled={busy === row.id} onClick={() => void decide(row, 'rejected')}>
                                 {ar ? 'ارفض' : 'Reject'}
+                            </button>
+                            <button type="button" className="ms-btn ms-btn-ghost" onClick={() => openRow(row)}>
+                                {ar ? 'افتح الملف' : 'Open the file'}
                             </button>
                         </div>
                     </div>
                 </article>
             ))}
+            {open ? <DocSheet title={open.title} files={open.files} onClose={() => setOpen(null)} /> : null}
         </section>
     );
 }
@@ -423,7 +474,7 @@ type Decisions = { approved: string[]; rejected: string[] };
 export function ApprovalCenter({ lang }: { lang: Lang }) {
     const ar = lang === 'ar';
     const [tab, setTab] = useState<'pending' | 'approved' | 'rejected'>('pending');
-    const [realCount, setRealCount] = useState(0);
+    const [realCounts, setRealCounts] = useState({ pending: 0, approved: 0 });
     const [saved, setSaved] = useLocalState('ms-decisions.v1', { approved: [], rejected: [] } as Decisions);
     const decisions: Decisions =
         saved && typeof saved === 'object' && Array.isArray((saved as Decisions).approved)
@@ -454,13 +505,17 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
             <PageHead
                 title={ar ? 'مركز الموافقات' : 'Approval Center'}
                 sub={
-                    pending.length + realCount
+                    pending.length + realCounts.pending
                         ? ar
-                            ? `${pending.length + realCount} طلب مستني قرارك (${realCount} ملف جاهز من الشغل الحقيقي). القرار بيتسجل على الجهاز، والرد بيتبعت للموظف من مكتبه.`
-                            : `${pending.length + realCount} requests waiting for your decision (${realCount} finished files from the real work). The decision is saved on this device; the reply goes to the employee from his office.`
-                        : ar
-                          ? 'مفيش طلب مستني قرارك دلوقتي. كل اللي جاي هنا من الموظفين نفسهم، مش من رسايل جاهزة.'
-                          : 'Nothing waiting for your decision right now. Everything here comes from the employees themselves.'
+                            ? `${pending.length + realCounts.pending} طلب مستني قرارك (${realCounts.pending} ملف جاهز من الشغل الحقيقي). افتح الملف من هنا، وبعد ما توافق تلاقيه في «وافقت عليها».`
+                            : `${pending.length + realCounts.pending} requests waiting for your decision (${realCounts.pending} finished files from the real work). Open a file from here; after you approve it, it moves to "Approved".`
+                        : realCounts.approved
+                          ? ar
+                              ? `مفيش حاجة مستنية قرارك. عندك ${realCounts.approved} ملف معتمد في «وافقت عليها»، وفي مركز المستندات.`
+                              : `Nothing waiting on you. You have ${realCounts.approved} approved files under "Approved", and in the document centre.`
+                          : ar
+                            ? 'مفيش طلب مستني قرارك دلوقتي. كل اللي جاي هنا من الموظفين نفسهم، مش من رسايل جاهزة.'
+                            : 'Nothing waiting for your decision right now. Everything here comes from the employees themselves.'
                 }
             />
 
@@ -476,13 +531,17 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
                     >
                         {tabLabel(key)}
                         <span className="ms-tab-count">
-                            {key === 'pending' ? pending.length + realCount : key === 'approved' ? approved.length : rejected.length}
+                            {key === 'pending'
+                                ? pending.length + realCounts.pending
+                                : key === 'approved'
+                                  ? approved.length + realCounts.approved
+                                  : rejected.length}
                         </span>
                     </button>
                 ))}
             </div>
 
-            <RealApprovals ar={ar} onCount={setRealCount} />
+            <RealApprovals ar={ar} tab={tab} onCount={setRealCounts} />
 
             <div className="ms-grid ms-grid-approvals">
                 <section className="ms-card">
@@ -532,7 +591,7 @@ export function ApprovalCenter({ lang }: { lang: Lang }) {
                                 </article>
                             ))}
                         </div>
-                    ) : (
+                    ) : tab === 'approved' && realCounts.approved > 0 ? null : (
                         <Empty
                             title={
                                 tab === 'pending'

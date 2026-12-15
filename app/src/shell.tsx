@@ -3,7 +3,8 @@ import { FileButton, Link, useFileContext, useLocalState, useWakeAgent } from '@
 import { ASK_KIND_AR, Employee, employeeById, employees, waitingOn } from './employees';
 import { Avatar } from './avatar';
 import { PRIVACY_NOTE_AR, privacyBlockedReason } from './privacy';
-import { countJobsWaiting, listJobTasks, listRecentTasks, TaskRow } from './db';
+import { countJobsWaiting, listJobTasks, listRecentJobs, listRecentTasks, readSession, RecentJob, TaskRow } from './db';
+import { DocSheet, JobFile, jobFiles, jobTitleOf } from './docsheet';
 import { SignInCard } from './signin';
 import { WordBank } from './wordbank';
 import { UpdateCard } from './updatecheck';
@@ -73,8 +74,8 @@ const T: Record<string, { ar: string; en: string }> = {
     },
     back: { ar: 'رجوع', en: 'Back' },
     truth: {
-        ar: 'البرنامج مابيفكرش لوحده: الشغل بيمشي عليّا أنا على واتساب، والبرنامج بيجهّز ويحفظ ويعرض.',
-        en: 'The app does not think on its own: the work runs through me on WhatsApp; the app prepares, stores and shows.',
+        ar: 'الشغل اللي الموظفين بيخلصوه بيتحفظ هنا. افتح أي ملف من «آخر اللي الشركة عملته» أو من مركز المستندات.',
+        en: 'Finished work is saved here. Open any file from "Latest from the company" or the document centre.',
     },
 };
 
@@ -336,17 +337,25 @@ function taskTimeText(iso: string, lang: Lang): string {
 export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { text: string; at: string }[]> }) {
     const ar = lang === 'ar';
     /* أرقام حقيقية من القاعدة بس: آخر شغل، وعدد اللي مستني موافقة. */
-    const [realTasks, setRealTasks] = useState<TaskRow[] | null>(null);
+    const signedIn = Boolean(readSession());
+    const [recent, setRecent] = useState<RecentJob[] | null>(null);
     const [waitingJobs, setWaitingJobs] = useState<number | null>(null);
     const [tick, setTick] = useState(0);
     const [hintSeen, setHintSeen] = useLocalState('ms-hint.v1', false);
+    /* الورقة المفتوحة: أي شغلانة بملفها، والامتحان بنسختيه. */
+    const [openJob, setOpenJob] = useState<{ title: string; files: JobFile[] } | null>(null);
 
     useEffect(() => {
         let alive = true;
-        listRecentTasks(3).then((rows) => { if (alive) setRealTasks(rows); }).catch(() => { if (alive) setRealTasks([]); });
+        if (!signedIn) {
+            setRecent(null);
+            setWaitingJobs(null);
+            return () => { alive = false; };
+        }
+        listRecentJobs(3).then((rows) => { if (alive) setRecent(rows); }).catch(() => { if (alive) setRecent([]); });
         countJobsWaiting().then((n) => { if (alive) setWaitingJobs(n); }).catch(() => { if (alive) setWaitingJobs(null); });
         return () => { alive = false; };
-    }, [tick]);
+    }, [tick, signedIn]);
 
     /* الموظفين اللي بيستخدمهم أكتر، والباقي من شاشة الموظفين. */
     const quickIds = ['exams', 'notes', 'vocab', 'grammar'];
@@ -400,24 +409,47 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
                     <h2>{ar ? 'آخر اللي الشركة عملته' : 'Latest from the company'}</h2>
                     <Link to="/documents" className="ms-link">{ar ? 'الكل' : 'All'}</Link>
                 </div>
-                {realTasks === null ? (
+                {!signedIn ? (
+                    <p className="ms-note ms-note-signin">
+                        {ar ? 'سجّل الدخول عشان تشوف شغلك.' : 'Sign in to see your work.'}
+                    </p>
+                ) : recent === null ? (
                     <p className="ms-note">{ar ? 'بيحمّل…' : 'Loading…'}</p>
-                ) : !realTasks.length ? (
+                ) : !recent.length ? (
                     <p className="ms-note">{ar ? 'لسه مفيش شغل. اكتب أول طلب فوق.' : 'Nothing yet. Write your first request above.'}</p>
                 ) : (
                     <ul className="ms-activity">
-                        {realTasks.map((row) => (
-                            <li key={row.id}>
-                                <span className={`ms-activity-dot${row.status === 'failed' ? ' is-bad' : ''}`} />
-                                <span className="ms-activity-text">
-                                    <b>{row.employee_name}</b>
-                                    {' · '}
-                                    {taskStatusText(row.status, lang)}
-                                    {' · '}
-                                    {taskTimeText(row.created_at, lang)}
-                                </span>
-                            </li>
-                        ))}
+                        {recent.map((row) => {
+                            const files = jobFiles(row.content, row.template, row.request, row.id);
+                            const title = jobTitleOf(row.content, row.request);
+                            const who = row.employees.length > 2
+                                ? `${row.employees[0]} و${row.employees.length - 1} كمان`
+                                : row.employees.join('، ');
+                            const meta = [who, taskTimeText(row.created_at, lang)].filter(Boolean).join(' · ');
+                            const body = (
+                                <>
+                                    <span className="ms-activity-title">{title}</span>
+                                    <span className="ms-activity-meta">{meta}</span>
+                                </>
+                            );
+                            return (
+                                <li key={row.id}>
+                                    {files.length ? (
+                                        <button type="button" className="ms-activity-row" onClick={() => setOpenJob({ title, files })}>
+                                            <span className="ms-activity-dot" />
+                                            <span className="ms-activity-text">{body}</span>
+                                            <span className="ms-activity-open">{ar ? 'افتح' : 'Open'}</span>
+                                        </button>
+                                    ) : (
+                                        <span className="ms-activity-row is-static">
+                                            <span className="ms-activity-dot" />
+                                            <span className="ms-activity-text">{body}</span>
+                                            <span className="ms-activity-open">{ar ? 'بيتجهّز' : 'Preparing'}</span>
+                                        </span>
+                                    )}
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </section>
@@ -427,6 +459,8 @@ export function Dashboard({ lang, log }: { lang: Lang; log: Record<string, { tex
                     {ar ? `${waitingJobs} مستنيين موافقتك ←` : `${waitingJobs} waiting for your approval →`}
                 </Link>
             ) : null}
+
+            {openJob ? <DocSheet title={openJob.title} files={openJob.files} onClose={() => setOpenJob(null)} /> : null}
         </div>
     );
 }
