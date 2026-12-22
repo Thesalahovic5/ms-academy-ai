@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppsAdminScreen } from './appsadmin';
+import { WhatsAppScreen } from './whatsapp';
 import {
     Bullets,
     ButtonLink,
@@ -807,6 +808,7 @@ export function App() {
                 <Route path="/grading" element={<GradingScreen lang={lang} />} />
                 <Route path="/analytics" element={<AnalyticsScreen lang={lang} />} />
                 <Route path="/automation" element={<AutomationScreen lang={lang} />} />
+                <Route path="/whatsapp" element={<WhatsAppScreen lang={lang} />} />
                 <Route path="/maktaba" element={<MaktabaScreen lang={lang} />} />
                 <Route path="/tahdir" element={<TahdirScreen lang={lang} />} />
                 <Route path="/soon/:section" element={<SoonScreen lang={lang} />} />

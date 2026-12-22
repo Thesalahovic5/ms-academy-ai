@@ -1308,3 +1308,40 @@ body { background: #060b1c; }
 .ms-app-meta { margin: 3px 0 0; font-size: 10px; line-height: 15px; color: #8fa0bf; word-break: break-all; }
 .ms-apps-new { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ms-line); }
 .ms-apps-new select.ms-input { width: 100%; }
+
+/* ——— خط واتساب الشركة ——— */
+.ms-wa-number { font-size: 13px; color: #cfdbf5; direction: ltr; unicode-bidi: plaintext; }
+.ms-wa-switch-row { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+.ms-wa-switch-title { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #fff; }
+.ms-wa-toggle {
+    flex: none;
+    width: 48px;
+    height: 26px;
+    border-radius: 999px;
+    border: 1px solid var(--ms-line);
+    background: rgba(255, 255, 255, 0.12);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.ms-wa-toggle.is-on { background: #3ddc97; border-color: #3ddc97; }
+.ms-wa-knob {
+    position: absolute;
+    top: 3px;
+    inset-inline-start: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s ease;
+}
+.ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(-21px); }
+html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
+.ms-wa-meta { margin: 8px 0 0; font-size: 10.5px; color: #8fa0bf; }
+.ms-wa-log { display: flex; flex-direction: column; gap: 9px; }
+.ms-wa-item { padding: 9px 10px; border: 1px solid var(--ms-line); border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.ms-wa-head { margin: 0 0 4px; font-size: 10.5px; color: #8fa0bf; }
+.ms-wa-in { margin: 0; font-size: 12px; line-height: 18px; color: #fff; }
+.ms-wa-reply { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: #9fe3c4; }
+.ms-wa-err { margin: 4px 0 0; font-size: 10.5px; color: #ff9b9b; }
+.ms-wa-id { margin: 4px 0 0; font-size: 9.5px; color: #6f7f9c; word-break: break-all; }

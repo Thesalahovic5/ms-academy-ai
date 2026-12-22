@@ -103,6 +103,7 @@ function navItems(lang: Lang, pending: number): NavItem[] {
         { to: '/documents', key: 'documents', icon: 'file' },
         { to: '/analytics', key: 'analyticsPage', icon: 'chart' },
         { to: '/automation', key: 'automation', icon: 'bell' },
+        { to: '/whatsapp', key: 'whatsapp', icon: 'chat' },
         { to: '/finance', key: 'finance', icon: 'chart' },
         { to: '/schedule', key: 'schedulePage', icon: 'calendar' },
         { to: '/studio', key: 'education', icon: 'book' },
@@ -127,6 +128,7 @@ const EXTRA: Record<string, { ar: string; en: string }> = {
     grading: { ar: 'تصحيح الأوراق', en: 'Paper grading' },
     analyticsPage: { ar: 'التحليلات', en: 'Analytics' },
     automation: { ar: 'الأتمتة والتذكيرات', en: 'Automation' },
+    whatsapp: { ar: 'خط الواتساب', en: 'WhatsApp line' },
     grammar: { ar: 'مختبر القواعد', en: 'Grammar Laboratory' },
     vocab: { ar: 'مركز المفردات', en: 'Vocabulary Center' },
     creative: { ar: 'استوديو التصميم', en: 'Creative Studio' },
@@ -165,6 +167,7 @@ function Icon({ name }: { name: string }) {
         globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z',
         search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16',
         upload: 'M12 16V4M7 9l5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
+        chat: 'M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.9 8.9 0 0 1-4-.9L3 21l1.9-5a8.4 8.4 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z',
     };
     return (
         <svg className="ms-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
