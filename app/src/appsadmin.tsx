@@ -5,14 +5,24 @@ import { readSession } from './db';
 import {
     AppCheck,
     AppProposal,
+    AppRequest,
     addProposal,
+    addRequest,
     appById,
     handProposal,
+    handRequest,
     listChecks,
     listProposals,
+    listRequests,
     runCheck,
     WATCHED_APPS,
 } from './appwatch';
+
+const REQUEST_STATUS: Record<AppRequest['status'], string> = {
+    received: 'مستلم',
+    handed: 'شغال عليه',
+    shipped: 'اتنزل',
+};
 
 const whenText = (iso: string) => {
     const when = new Date(iso);
@@ -30,6 +40,8 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
     const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState('');
+    const [requests, setRequests] = useState<AppRequest[]>([]);
+    const [box, setBox] = useState<Record<string, string>>({});
     const [draftApp, setDraftApp] = useState(WATCHED_APPS[0].id);
     const [draftTitle, setDraftTitle] = useState('');
     const [draftReason, setDraftReason] = useState('');
@@ -37,10 +49,11 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
     const load = () => {
         if (!signedIn) return;
         setState('loading');
-        Promise.all([listChecks(), listProposals()])
-            .then(([rows, list]) => {
+        Promise.all([listChecks(), listProposals(), listRequests().catch(() => [] as AppRequest[])])
+            .then(([rows, list, asks]) => {
                 setChecks(rows);
                 setProposals(list);
+                setRequests(asks);
                 setState('ready');
             })
             .catch((problem) => {
@@ -69,6 +82,21 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
         }
     };
 
+    const sendRequest = async (appId: string) => {
+        const text = (box[appId] || '').trim();
+        if (!text) return;
+        setBusy(`ask-${appId}`);
+        try {
+            await addRequest(appId, text, '');
+            setBox((prev) => ({ ...prev, [appId]: '' }));
+            load();
+        } catch (problem) {
+            setNote(`الطلب ماتسجلش: ${String((problem as Error)?.message || problem).slice(0, 160)}`);
+        } finally {
+            setBusy('');
+        }
+    };
+
     const hand = async (id: string) => {
         setBusy(id);
         try {
@@ -76,6 +104,18 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
             setProposals((prev) => prev.map((item) => (item.id === id ? { ...item, status: 'handed', handed_at: new Date().toISOString() } : item)));
         } catch (problem) {
             setNote(`الاقتراح ماتسلمش: ${String((problem as Error)?.message || problem).slice(0, 160)}`);
+        } finally {
+            setBusy('');
+        }
+    };
+
+    const carry = async (id: string) => {
+        setBusy(id);
+        try {
+            await handRequest(id);
+            setRequests((prev) => prev.map((item) => (item.id === id ? { ...item, status: 'handed', handed_at: new Date().toISOString() } : item)));
+        } catch (problem) {
+            setNote(`الطلب ماتسلمش: ${String((problem as Error) || problem).slice(0, 160)}`);
         } finally {
             setBusy('');
         }
@@ -116,8 +156,8 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
             <section className="ms-card">
                 <p className="ms-note">
                     {ar
-                        ? 'اللي بيعمله لوحده: بيفحص البرامج ويقرا حالتها ويقترح. اللي مش بيعمله: تغيير كود أي برنامج أو نشره — ده شغل إنستنكت، ومش معاه أي صلاحية نشر.'
-                        : 'On its own: checks the apps, reads their state and proposes. Not on its own: changing or deploying an app — that is Instinct, and it holds no deploy access.'}
+                        ? 'بياخد طلبك على أي برنامج ويسجله. اللي محتاج كود أو نشر بيتنفذ من إنستنكت، وحالة الطلب بتتحدث هنا لحد ما ينزل. مابيغيّرش في برنامج انت ماطلبتوش.'
+                        : 'It records your request for any app. Anything that needs code or a deploy is carried by Instinct, and the request status updates here until it ships. It never changes an app you did not name.'}
                 </p>
             </section>
 
@@ -172,8 +212,43 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
                                             <p className="ms-app-meta">
                                                 {app.url ? <a href={app.url} target="_blank" rel="noreferrer" className="ms-link">{app.url.replace('https://', '')}</a> : ar ? 'محتاج اللينك' : 'needs a link'}
                                                 {row && row.version ? ` · نسخة ${row.version}` : ''}
-                                                {row && row.last_modified ? ` · اتحدّث ${row.last_modified}` : ''}
+                                                                                                {row && row.last_modified ? ` · اتحدّث ${row.last_modified}` : ''}
                                             </p>
+                                            <div className="ms-app-ask">
+                                                <textarea
+                                                    className="ms-input ms-app-ask-box"
+                                                    rows={2}
+                                                    placeholder={ar ? 'اكتب هنا إيه اللي عايز تحدّثه أو يتظبط في البرنامج ده…' : 'What needs updating or fixing in this app…'}
+                                                    value={box[app.id] || ''}
+                                                    onChange={(event) => setBox((prev) => ({ ...prev, [app.id]: event.target.value }))}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="ms-btn ms-btn-primary ms-app-ask-send"
+                                                    disabled={busy === `ask-${app.id}` || !(box[app.id] || '').trim()}
+                                                    onClick={() => void sendRequest(app.id)}
+                                                >
+                                                    {ar ? 'ابعت الطلب' : 'Send request'}
+                                                </button>
+                                            </div>
+                                            {requests.filter((item) => item.app_id === app.id).length ? (
+                                                <ul className="ms-app-reqs">
+                                                    {requests
+                                                        .filter((item) => item.app_id === app.id)
+                                                        .map((item) => (
+                                                            <li key={item.id} className="ms-app-req">
+                                                                <span className={`ms-req-state is-${item.status}`}>{REQUEST_STATUS[item.status]}</span>
+                                                                <span className="ms-req-body">{item.body}</span>
+                                                                <span className="ms-req-when">{whenText(item.created_at)}</span>
+                                                                {item.status === 'received' ? (
+                                                                    <button type="button" className="ms-req-hand" disabled={busy === item.id} onClick={() => void carry(item.id)}>
+                                                                        {ar ? 'سلّمها لإنستنكت' : 'Hand to Instinct'}
+                                                                    </button>
+                                                                ) : null}
+                                                            </li>
+                                                        ))}
+                                                </ul>
+                                            ) : null}
                                         </div>
                                     </article>
                                 );

@@ -1345,3 +1345,17 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-wa-reply { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: #9fe3c4; }
 .ms-wa-err { margin: 4px 0 0; font-size: 10.5px; color: #ff9b9b; }
 .ms-wa-id { margin: 4px 0 0; font-size: 9.5px; color: #6f7f9c; word-break: break-all; }
+
+/* ——— طلبات التحديث على البرامج ——— */
+.ms-app-ask { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ms-app-ask-box { width: 100%; resize: vertical; min-height: 46px; font-size: 12px; line-height: 18px; }
+.ms-app-ask-send { align-self: flex-start; }
+.ms-app-reqs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ms-app-req { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
+.ms-req-state { font-size: 10px; padding: 2px 7px; border-radius: 999px; flex: none; }
+.ms-req-state.is-received { background: rgba(255, 210, 125, 0.18); color: #ffd27d; }
+.ms-req-state.is-handed { background: rgba(120, 180, 255, 0.18); color: #9cc4ff; }
+.ms-req-state.is-shipped { background: rgba(61, 220, 151, 0.18); color: #7fe6b4; }
+.ms-req-body { flex: 1; font-size: 11.5px; line-height: 17px; color: #e8eefc; min-width: 120px; }
+.ms-req-when { font-size: 9.5px; color: #7f8fac; flex: none; }
+.ms-req-hand { border: 0; background: none; color: var(--ms-cyan); font-family: inherit; font-size: 10.5px; cursor: pointer; padding: 0; flex: none; }

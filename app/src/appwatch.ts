@@ -22,6 +22,8 @@ export const WATCHED_APPS: WatchedApp[] = [
     { id: 'mazaq', name: 'المذاق', url: 'https://waqt-almazak.surge.sh', what: 'برنامج المذاق' },
     { id: 'classdesk', name: 'ClassDesk', url: 'https://classdesk-stage.surge.sh', what: 'النسخة اللي تتباع لمدرسين تانيين' },
     { id: 'adhkar', name: 'رفيق الذكر', url: 'https://adhkar-mr-mohamed.surge.sh', what: 'أذكار ومواقيت' },
+    { id: 'lostworlds', name: 'لعبة الطلبة', url: 'https://files.instinct.com/fa1e23w9rbuo-the-lost-worlds', what: 'لعبة المغامرات اللي بتتفتح من اللينك' },
+    { id: 'router', name: 'الراوتر', url: null, what: 'إعدادات شبكة البيت والتحكم فيها' },
 ];
 
 export type AppCheck = {
@@ -100,6 +102,37 @@ export async function runCheck(): Promise<{ checked: number; down: string[] }> {
     const body = (await response.json().catch(() => ({}))) as { ok?: boolean; checked?: number; down?: string[]; error?: string };
     if (!response.ok || body.ok === false) throw new Error(body.error || `app-watch ${response.status}`);
     return { checked: Number(body.checked || 0), down: body.down || [] };
+}
+
+export type AppRequest = {
+    id: string;
+    app_id: string;
+    body: string;
+    detail: string;
+    status: 'received' | 'handed' | 'shipped';
+    created_at: string;
+    handed_at: string | null;
+    shipped_at: string | null;
+};
+
+export async function listRequests(): Promise<AppRequest[]> {
+    return api<AppRequest[]>('app_requests?select=id,app_id,body,detail,status,created_at,handed_at,shipped_at&order=created_at.desc&limit=100');
+}
+
+export async function addRequest(appId: string, body: string, detail: string): Promise<void> {
+    await api('app_requests', {
+        method: 'POST',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ app_id: appId, body: body.trim(), detail: detail.trim() }),
+    });
+}
+
+export async function handRequest(id: string): Promise<void> {
+    await api(`app_requests?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=minimal' },
+        body: JSON.stringify({ status: 'handed', handed_at: new Date().toISOString() }),
+    });
 }
 
 export const appById = (id: string) => WATCHED_APPS.find((app) => app.id === id);
