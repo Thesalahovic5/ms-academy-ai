@@ -205,12 +205,26 @@ export function AppsAdminScreen({ lang }: { lang: Lang }) {
                                             <div className="ms-app-top">
                                                 <span className="ms-app-name">{app.name}</span>
                                                 <span className="ms-app-state">
-                                                    {ok === null ? (ar ? 'ماتفحصش' : 'not checked') : ok ? (ar ? 'شغال' : 'up') : ar ? 'واقف' : 'down'}
+                                                    {app.kind === 'apk'
+                                                        ? ar ? 'أندرويد' : 'Android'
+                                                        : ok === null
+                                                          ? ar ? 'ماتفحصش' : 'not checked'
+                                                          : ok
+                                                            ? ar ? 'شغال' : 'up'
+                                                            : ar ? 'واقف' : 'down'}
                                                 </span>
                                             </div>
                                             <p className="ms-app-what">{app.what}</p>
                                             <p className="ms-app-meta">
-                                                {app.url ? <a href={app.url} target="_blank" rel="noreferrer" className="ms-link">{app.url.replace('https://', '')}</a> : ar ? 'محتاج اللينك' : 'needs a link'}
+                                                {app.url ? (
+                                                    <a href={app.url} target="_blank" rel="noreferrer" className="ms-link">
+                                                        {app.url.replace('https://', '')}
+                                                    </a>
+                                                ) : app.kind === 'apk' ? (
+                                                    ar ? 'تطبيق أندرويد — ملف APK، مفيش لينك' : 'Android app — APK file, no link'
+                                                ) : (
+                                                    ar ? 'مفيش لينك' : 'no link'
+                                                )}
                                                 {row && row.version ? ` · نسخة ${row.version}` : ''}
                                                                                                 {row && row.last_modified ? ` · اتحدّث ${row.last_modified}` : ''}
                                             </p>

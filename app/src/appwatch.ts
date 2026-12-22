@@ -8,22 +8,24 @@ export type WatchedApp = {
     name: string;
     url: string | null;
     what: string;
+    /* web = صفحة على النت، apk = تطبيق أندرويد بيتنزّل ويتثبت، مفيش لينك يتفحص. */
+    kind: 'web' | 'apk';
 };
 
 /* سجل البرامج: كل برنامج عملناه ليه، ولينكه الحقيقي. */
 export const WATCHED_APPS: WatchedApp[] = [
-    { id: 'academy', name: 'MS ACADEMY', url: 'https://thesalahovic5.github.io/ms-academy-ai/', what: 'البرنامج ده نفسه: الموظفين والملفات والموافقات' },
-    { id: 'attendance', name: 'برنامج الحضور والطلاب', url: 'https://mr-mohamed-attendance.surge.sh', what: 'المجموعات والطلاب والحضور والفلوس' },
-    { id: 'assistants', name: 'برنامج المساعدين', url: 'https://mr-mohamed-assistants.surge.sh', what: 'شغل المساعدين والمتابعة' },
-    { id: 'maktaba', name: 'المكتبة', url: 'https://mr-mohamed-maktaba.surge.sh', what: 'الامتحانات والمذكرات والملفات' },
-    { id: 'exams', name: 'موقع الامتحانات', url: 'https://mr-mohamed-exams.surge.sh', what: 'الامتحانات الأونلاين للطلبة' },
-    { id: 'kids', name: 'المنقذ (الولاد)', url: 'https://waqt-net3alem-kids-22nov.surge.sh', what: 'تعلم الولاد باللعب والامتحانات' },
-    { id: 'beitna', name: 'بيتنا', url: 'https://beitna-mr-mohamed.surge.sh', what: 'برنامج البيت والمنهج' },
-    { id: 'mazaq', name: 'المذاق', url: 'https://waqt-almazak.surge.sh', what: 'برنامج المذاق' },
-    { id: 'classdesk', name: 'ClassDesk', url: 'https://classdesk-stage.surge.sh', what: 'النسخة اللي تتباع لمدرسين تانيين' },
-    { id: 'adhkar', name: 'رفيق الذكر', url: 'https://adhkar-mr-mohamed.surge.sh', what: 'أذكار ومواقيت' },
-    { id: 'lostworlds', name: 'لعبة الطلبة', url: 'https://files.instinct.com/fa1e23w9rbuo-the-lost-worlds', what: 'لعبة المغامرات اللي بتتفتح من اللينك' },
-    { id: 'router', name: 'الراوتر', url: null, what: 'إعدادات شبكة البيت والتحكم فيها' },
+    { id: 'academy', name: 'MS ACADEMY', url: 'https://thesalahovic5.github.io/ms-academy-ai/', what: 'البرنامج ده نفسه: الموظفين والملفات والموافقات', kind: 'web' },
+    { id: 'attendance', name: 'برنامج الحضور والطلاب', url: 'https://mr-mohamed-attendance.surge.sh', what: 'المجموعات والطلاب والحضور والفلوس', kind: 'web' },
+    { id: 'assistants', name: 'برنامج المساعدين', url: 'https://mr-mohamed-assistants.surge.sh', what: 'شغل المساعدين والمتابعة', kind: 'web' },
+    { id: 'maktaba', name: 'المكتبة', url: 'https://mr-mohamed-maktaba.surge.sh', what: 'الامتحانات والمذكرات والملفات', kind: 'web' },
+    { id: 'exams', name: 'موقع الامتحانات', url: 'https://mr-mohamed-exams.surge.sh', what: 'الامتحانات الأونلاين للطلبة', kind: 'web' },
+    { id: 'kids', name: 'المنقذ (الولاد)', url: 'https://waqt-net3alem-kids-22nov.surge.sh', what: 'تعلم الولاد باللعب والامتحانات', kind: 'web' },
+    { id: 'beitna', name: 'بيتنا', url: 'https://beitna-mr-mohamed.surge.sh', what: 'برنامج البيت والمنهج', kind: 'web' },
+    { id: 'mazaq', name: 'المذاق', url: 'https://waqt-almazak.surge.sh', what: 'برنامج المذاق', kind: 'web' },
+    { id: 'classdesk', name: 'ClassDesk', url: 'https://classdesk-stage.surge.sh', what: 'النسخة اللي تتباع لمدرسين تانيين', kind: 'web' },
+    { id: 'adhkar', name: 'رفيق الذكر', url: 'https://adhkar-mr-mohamed.surge.sh', what: 'أذكار ومواقيت', kind: 'web' },
+    { id: 'lostworlds', name: 'لعبة الطلبة', url: 'https://files.instinct.com/fa1e23w9rbuo-the-lost-worlds', what: 'لعبة المغامرات اللي بتتفتح من اللينك', kind: 'web' },
+    { id: 'router', name: 'الراوتر', url: null, what: 'إعدادات شبكة البيت والتحكم فيها', kind: 'apk' },
 ];
 
 export type AppCheck = {
