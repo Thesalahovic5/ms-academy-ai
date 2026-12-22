@@ -700,6 +700,18 @@ export function EmployeesScreen({ lang }: { lang: Lang }) {
             <div className="ms-team ms-team-full">
                 {employees.map((employee) => {
                     const latest = employee.messages[employee.messages.length - 1];
+                    if (!latest) {
+                        return (
+                            <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person ms-person-full">
+                                <Avatar employee={employee} waiting={waitingOn(employee)} />
+                                <span className="ms-person-body">
+                                    <span className="ms-person-name">{employee.name}</span>
+                                    <span className="ms-person-duty">{employee.duty}</span>
+                                    <span className="ms-person-says">{employee.needs}</span>
+                                </span>
+                            </Link>
+                        );
+                    }
                     return (
                         <Link key={employee.id} to={`/emp/${employee.id}`} className="ms-person ms-person-full">
                             <Avatar employee={employee} waiting={waitingOn(employee)} />
