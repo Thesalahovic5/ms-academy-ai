@@ -1286,3 +1286,25 @@ body { background: #060b1c; }
 .ms-sheet-frame { flex: 1; width: 100%; border: 0; background: #fff; }
 
 .ms-when { flex: none; white-space: nowrap; }
+
+/* ——— مدير التطبيقات ——— */
+.ms-apps-strip { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ms-apps-stat { display: flex; flex-direction: column; align-items: center; min-width: 54px; }
+.ms-apps-stat b { font-size: 20px; line-height: 24px; color: #fff; }
+.ms-apps-stat span { font-size: 10.5px; color: #9fb0d0; }
+.ms-apps-stat.is-bad b { color: #ff8f8f; }
+.ms-apps-when { flex: 1; font-size: 11px; color: #9fb0d0; }
+.ms-apps-list { display: flex; flex-direction: column; gap: 8px; }
+.ms-app-row { display: flex; gap: 9px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--ms-line); border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.ms-apps-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: #5b6b86; }
+.ms-apps-dot.is-up { background: #3ddc97; }
+.ms-apps-dot.is-down { background: #ff6b6b; }
+.ms-apps-dot.is-unknown { background: #8b7a4a; }
+.ms-app-body { flex: 1; min-width: 0; }
+.ms-app-top { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
+.ms-app-name { font-size: 12.5px; font-weight: 700; color: #fff; }
+.ms-app-state { font-size: 10.5px; color: #9fb0d0; flex: none; }
+.ms-app-what { margin: 2px 0 0; font-size: 11px; line-height: 16px; color: #cfdbf5; }
+.ms-app-meta { margin: 3px 0 0; font-size: 10px; line-height: 15px; color: #8fa0bf; word-break: break-all; }
+.ms-apps-new { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ms-line); }
+.ms-apps-new select.ms-input { width: 100%; }

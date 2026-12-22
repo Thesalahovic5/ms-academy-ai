@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AppsAdminScreen } from './appsadmin';
 import {
     Bullets,
     ButtonLink,
@@ -813,7 +814,13 @@ export function App() {
                     <Route
                         key={employee.id}
                         path={`/emp/${employee.id}`}
-                        element={<Office employee={employee} lang={lang} log={log} add={add} />}
+                        element={
+                            employee.id === 'apps' ? (
+                                <AppsAdminScreen lang={lang} />
+                            ) : (
+                                <Office employee={employee} lang={lang} log={log} add={add} />
+                            )
+                        }
                     />
                 ))}
             </Routes>
