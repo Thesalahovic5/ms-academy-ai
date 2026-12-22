@@ -35,6 +35,14 @@ async function get<T>(path: string): Promise<T> {
     return (await response.json()) as T;
 }
 
+const DECISION_AR: Record<string, string> = {
+    replied: 'اترد عليه',
+    unsupported: 'مش نص',
+    error: 'فشل',
+    skipped: 'اتخطى',
+    blocked: 'مرفوض',
+};
+
 const whenText = (iso: string) => {
     const when = new Date(iso);
     if (Number.isNaN(when.getTime())) return '';
@@ -153,9 +161,9 @@ export function WhatsAppScreen({ lang }: { lang: Lang }) {
                                 <article className="ms-wa-item" key={row.id}>
                                     <p className="ms-wa-head">
                                         {whenText(row.created_at)} · {row.contact_name || row.wa_id}
-                                        {row.decision ? ` · ${row.decision}` : ''}
+                                        {row.decision ? ` · ${DECISION_AR[row.decision] || row.decision}` : ''}
                                     </p>
-                                    <p className="ms-wa-in">{row.inbound_body || (ar ? '(بدون نص)' : '(no text)')}</p>
+                                    {row.inbound_body ? <p className="ms-wa-in">{row.inbound_body}</p> : null}
                                     {row.reply_body ? <p className="ms-wa-reply">{row.reply_body}</p> : null}
                                     {row.error ? <p className="ms-wa-err">{row.error}</p> : null}
                                     {row.reply_message_id || row.inbound_message_id ? (
