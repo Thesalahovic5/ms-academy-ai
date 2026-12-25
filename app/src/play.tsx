@@ -70,12 +70,16 @@ export function PlayApp() {
         return () => window.removeEventListener('hashchange', onHash);
     }, []);
 
+    /* ملف الكلمات بيتجاب بس لما يفتح فرع محتاجه — الشجرة نفسها بتفتح من غيره */
     useEffect(() => {
+        if (book) return;
+        const path = window.location.hash.replace(/^#/, '') || '/play';
+        if (path.split('/').filter(Boolean).length <= 1) return;
         fetch('./words.json')
             .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
             .then((data: WordBook) => setBook(data))
             .catch(() => setBook({ grades: [] }));
-    }, []);
+    }, [route, book]);
 
     const go = (path: string) => {
         window.location.hash = path;
