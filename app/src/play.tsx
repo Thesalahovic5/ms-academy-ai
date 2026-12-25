@@ -151,9 +151,9 @@ export function PlayApp() {
     const totalWords = book ? book.grades.reduce((sum, row) => sum + row.units.reduce((inner, unitRow) => inner + unitRow.w.length, 0), 0) : 0;
 
     const HOTSPOTS: { key: string; x: number; y: number; label: string; to?: string }[] = [
-        { key: 'stages', x: 19, y: 36, label: 'يلا نختار مرحلتك! 🎓' },
+        { key: 'stages', x: 19, y: 36, label: 'يلا نختار مرحلتك! 🎓', to: '/play/grades' },
         { key: 'ranking', x: 82, y: 36, label: 'نشوف الأبطال! 🏆', to: '/play/rank' },
-        { key: 'games', x: 50, y: 54.5, label: 'يلا نلعب ونتعلم! 🎮' },
+        { key: 'games', x: 50, y: 54.5, label: 'يلا نلعب ونتعلم! 🎮', to: '/play/games' },
         { key: 'account', x: 18, y: 59.5, label: 'نشوف كوينزك! 🪙', to: '/play/acc' },
         { key: 'invite', x: 84, y: 59.5, label: 'هات صحابك! 🎁', to: '/play/invite' },
         { key: 'foundation', x: 68, y: 75.5, label: 'نقوّي الأساس! ✏️', to: '/play/f' },
@@ -226,7 +226,26 @@ export function PlayApp() {
                 ) : null}
                 {!book ? <p className="ms-tree-note">بيحمّل…</p> : null}
 
-                {book && parts.length <= 1 ? (
+                {parts[1] === 'grades' ? (
+                    <>
+                        <section className="panel show" >
+                            <h2>🎓 اختار مرحلتك</h2>
+                            <p>
+                                {totalWords} كلمة من المنهج، و{book.grades.length} مرحلة. كل مرحلة فيها وحداتها، والوحدة لعبة من 8 أسئلة.
+                            </p>
+                            <div className="ms-tree-grades">
+                                {book.grades.map((row) => (
+                                    <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
+                                        <b>{row.ar}</b>
+                                        <span>{row.units.length} وحدات</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+                    </>
+                ) : null}
+
+                {parts[1] === 'games' ? (
                     <>
                         {daily ? (
                             <DailyCard
@@ -245,18 +264,27 @@ export function PlayApp() {
                             />
                         ) : null}
 
-                        <section className="panel show" ref={gradesRef}>
-                            <h2>🎓 اختار مرحلتك</h2>
-                            <p>
-                                {totalWords} كلمة من المنهج، و{book.grades.length} مرحلة. كل مرحلة فيها وحداتها، والوحدة لعبة من 8 أسئلة.
-                            </p>
+                        <section className="panel show">
+                            <h2>🎮 العب على طول</h2>
+                            <p>اختار مرحلتك وهاتلاقي نفسك جوه أول وحدة تلعبها.</p>
                             <div className="ms-tree-grades">
-                                {book.grades.map((row) => (
-                                    <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
-                                        <b>{row.ar}</b>
-                                        <span>{row.units.length} وحدات</span>
-                                    </button>
-                                ))}
+                                {book.grades.map((row) => {
+                                    const first = row.units.find((unitRow) => unitRow.w.filter((word) => word[0] && word[1]).length >= 4);
+                                    return (
+                                        <button
+                                            key={row.g}
+                                            type="button"
+                                            className="ms-tree-grade"
+                                            disabled={!first}
+                                            onClick={() => {
+                                                if (first) go(`/play/u/${row.g}/${first.n}`);
+                                            }}
+                                        >
+                                            <b>{row.ar}</b>
+                                            <span>{first ? 'العب دلوقتي' : 'قريب'}</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </section>
                     </>
@@ -273,8 +301,8 @@ export function PlayApp() {
                                 </button>
                             ))}
                         </div>
-                        <button type="button" className="ghost" onClick={() => go('/play')}>
-                            → رجوع
+                        <button type="button" className="ghost" onClick={() => go('/play/grades')}>
+                            → رجوع للمراحل
                         </button>
                     </section>
                 ) : null}
