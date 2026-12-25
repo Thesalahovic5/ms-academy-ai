@@ -1899,3 +1899,25 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 @media (max-width: 520px) {
     .ms-tree-screen .ms-team { grid-template-columns: 1fr; }
 }
+
+.ms-staff { padding-bottom: 24px; }
+.ms-staff-nav {
+    width: min(96vw, 940px);
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 4px 0 2px;
+}
+.ms-staff-tab {
+    background: transparent;
+    color: #f5c542;
+    border: 2px solid #f5c542;
+    border-radius: 20px;
+    padding: 7px 16px;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+}
+.ms-staff-tab.active { background: #f5c542; color: #07102e; }
