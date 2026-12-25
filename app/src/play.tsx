@@ -1,8 +1,7 @@
 /* جانب الطالب: ألعاب من كلمات المنهج، من غير تسجيل.
    بيفتح من غير حساب، والكوينز على الجهاز. التصميم بتاع البرنامج نفسه، مش تصميم تاني. */
 import React, { useEffect, useMemo, useState } from 'react';
-import ownerPhoto from './photos/owner.jpg';
-import logoBadge from './photos/logo-badge.png';
+import logoBadge from './photos/logo-badge-small.png';
 
 type WordUnit = { n: number; t: string; w: [string, string, string?][] };
 type WordGrade = { g: number; ar: string; units: WordUnit[] };
