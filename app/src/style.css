@@ -1637,60 +1637,16 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-play .ms-play-hi { color: var(--ink); }
 .ms-play-hello { gap: 4px; }
 
-/* ===== شكل برنامج مستر محمد صلاح على شاشات الموظفين: ناڤي + كروت بيضاء + دهبي وأحمر ===== */
-.ms-app {
-    --ms-strong: #fff;
-    --gold: #f7c948;
-    --red: #d21d2b;
-    --red-2: #ef2b3a;
-    --green: #22a06b;
-    background-color: #1b2a4a;
-    background-image: radial-gradient(circle at 50% -10%, #2a3d68 0%, #1b2a4a 45%, #0f1a30 100%);
-}
-.ms-side {
-    background: linear-gradient(180deg, rgba(15, 26, 48, 0.98), rgba(9, 17, 33, 1));
-    border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ms-brand-name { color: #fff; }
-.ms-nav-item { color: #c9d6ea; border-radius: 12px; }
-.ms-nav-item:hover { background: rgba(247, 201, 72, 0.12); border-color: rgba(247, 201, 72, 0.35); color: #fff; }
-.ms-badge { background: linear-gradient(180deg, #f7c948, #e0b32f); color: #12203c; }
-.ms-top { background: rgba(9, 17, 33, 0.72); border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+
+/* رقم مستر محمد صلاح في الشريط العلوي */
 .ms-tel {
     font-size: 11.5px;
     font-weight: 800;
     text-decoration: none;
     color: #fff;
-    background: var(--red);
+    background: #d21d2b;
     padding: 7px 11px;
     border-radius: 999px;
     box-shadow: 0 3px 0 #8d111b;
     flex: none;
 }
-.ms-card {
-    --ms-strong: #12203c;
-    --ms-ink: #12203c;
-    --ms-ink-2: #5c6b85;
-    --ms-line: #dbe3ef;
-    --ms-glass: #f4f7fb;
-    background: #fff;
-    color: #12203c;
-    border: 0;
-    border-radius: 18px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-    backdrop-filter: none;
-}
-.ms-card .ms-card-head h2 { color: #12203c; }
-.ms-card .ms-card-sub { color: #5c6b85; }
-.ms-card .ms-approval { background: #f4f7fb; border-color: #dbe3ef; }
-.ms-card .ms-approval-what { color: #26364f; }
-.ms-card .ms-empty-title, .ms-card .ms-activity-title, .ms-card .ms-activity-text b,
-.ms-card .ms-msg-ask b, .ms-card .ms-app-name, .ms-card .ms-unit-title,
-.ms-card .ms-ledger-amount, .ms-card .ms-metric-v, .ms-card .ms-stat-value,
-.ms-card .ms-apps-stat b, .ms-card .ms-wa-switch-title, .ms-card .ms-wa-in,
-.ms-card .ms-trophy-title, .ms-card .ms-office-text h1, .ms-card .ms-bar-value { color: #12203c; }
-.ms-card table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.ms-card th { background: #f4f7fb; color: #12203c; font-weight: 800; text-align: right; padding: 8px 10px; border-bottom: 2px solid #dbe3ef; }
-.ms-card td { padding: 8px 10px; border-bottom: 1px solid #e8eef7; color: #26364f; }
-.ms-btn-primary { background: linear-gradient(180deg, var(--red-2), var(--red)); color: #fff; box-shadow: 0 3px 0 #8d111b; }
-.ms-btn-ghost { background: #f4f7fb; color: #12203c; border-color: #dbe3ef; }
