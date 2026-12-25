@@ -77,6 +77,7 @@ input:focus{outline:none;border-color:#f5c542}
 .stage[data-go="foundation"] .boy,.hot[data-k="foundation"]:focus ~ .boy,.hot[data-k="foundation"]:active ~ .boy{left:68%;top:81.5%}
 .stage[data-go="stages"] .boy img,.hot[data-k="stages"]:focus ~ .boy img{transform:scaleX(-1)}
 .stage[data-go="account"] .boy img,.hot[data-k="account"]:focus ~ .boy img{transform:scaleX(-1)}
+.stage[data-go] .boy{z-index:9}
 .stage[data-go] .hot{border-color:rgba(255,215,80,.55)}
 .stage[data-go="stages"] .hot[data-k="stages"],.stage[data-go="ranking"] .hot[data-k="ranking"],.stage[data-go="games"] .hot[data-k="games"],.stage[data-go="account"] .hot[data-k="account"],.stage[data-go="invite"] .hot[data-k="invite"],.stage[data-go="foundation"] .hot[data-k="foundation"]{border-color:#ffd750;background:rgba(255,215,80,.2)}
 .bubble{left:50%;top:26%;transform:translate(-50%,-50%);font-size:13.5px;text-align:center;max-width:84%}
