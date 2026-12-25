@@ -1966,3 +1966,18 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     40% { transform: translateY(-14%) scale(1.06); }
     100% { transform: translateY(0) scale(1); }
 }
+
+.ms-tree .boy-zone {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 27%;
+    z-index: 3;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}

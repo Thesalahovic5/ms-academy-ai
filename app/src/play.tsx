@@ -244,6 +244,8 @@ export function PlayApp() {
                     alt="شجرة مستر محمد صلاح"
                 />
                 <div className="bloom" style={{ opacity: coins > 0 ? 1 : 0 }} />
+                {/* أي دوسة في النص التحتاني من الشجرة بتحرّك الولد — مش لازم يصيب جسمه بالظبط */}
+                <button type="button" className="boy-zone" aria-label="الولد" onClick={tapBoy} />
                 {HOTSPOTS.map((item) => (
                     <button
                         key={item.key}
