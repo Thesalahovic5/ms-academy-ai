@@ -12,18 +12,37 @@
     <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <script type="module" crossorigin src="./assets/play-CN8KlN26.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/play-ed8tEVLl.css">
+    <script type="module" crossorigin src="./assets/play-Bwb6u5-I.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/play-B0v7aelv.css">
   </head>
   <body>
     <div id="boot">
-      <img src="./icon-96.png" alt="" width="88" height="88" style="border-radius:50%" />
-      <b style="font-size:18px;color:#fff">ألعاب مستر محمد صلاح</b>
-      <span style="font-size:13px;color:#8fa0bd">بيحمّل…</span>
+      <header>
+        <div class="brand">SAVIOR ENGLISH<small>مستر محمد صلاح · 01555537241</small></div>
+        <div class="coins">🪙 0 كوين</div>
+      </header>
+      <div class="hint">👆 دوس على أي فرع، الولد هيروح له ويفتح لك صفحته.</div>
+      <div class="stage">
+        <img class="bg" srcset="./program/tree-480.webp 480w, ./program/tree.webp 600w" sizes="(max-width: 560px) 96vw, 480px" src="./program/tree.webp" alt="شجرة مستر محمد صلاح" />
+        <img class="boy" src="./program/boy.webp" alt="" />
+      </div>
     </div>
     <style>
-      #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-              background: #1b2a4a; color: #fff; font-family: "Segoe UI", Tahoma, Arial, sans-serif; z-index: 9999; }
+      html, body { margin: 0; background: #07102e; }
+      #boot { position: fixed; inset: 0; z-index: 9999; background: #07102e; color: #fff;
+              display: flex; flex-direction: column; align-items: center;
+              font-family: 'Segoe UI', Tahoma, Arial, sans-serif; }
+      #boot header { width: 100%; max-width: 520px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+      #boot .brand { font-weight: 900; color: #f5c542; font-size: 14px; }
+      #boot .brand small { display: block; color: #fff; font-size: 11px; font-weight: 400; }
+      #boot .coins { background: #0d1c4d; border: 2px solid #f5c542; color: #ffd750; font-weight: 900; padding: 4px 12px; border-radius: 20px; font-size: 14px; }
+      #boot .hint { font-size: 12.5px; color: #cfe3ff; line-height: 1.55; text-align: center; padding: 0 10px; margin: 0 0 4px; }
+      #boot .stage { position: relative; width: min(96vw, 480px); aspect-ratio: 1152 / 2048; border-radius: 22px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); background: #0d1c4d; }
+      #boot .stage .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      #boot .stage .boy { position: absolute; width: 27%; left: 26%; top: 89.5%; transform: translate(-50%, -100%); filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); }
+      @media (max-width: 560px) {
+        #boot .stage { width: min(96vw, calc((100vh - 92px) * 0.5625)); width: min(96vw, calc((100svh - 92px) * 0.5625)); max-height: calc(100svh - 92px); }
+      }
     </style>
     <div id="root"></div>
     <script>

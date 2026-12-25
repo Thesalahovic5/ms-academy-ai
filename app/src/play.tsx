@@ -170,6 +170,21 @@ export function PlayApp() {
     const [leaving, setLeaving] = useState<null | { fromX: number; fromY: number; x: number; y: number; label: string; flip: boolean; box: { left: number; top: number; width: number; height: number } }>(null);
     const [overlayMoved, setOverlayMoved] = useState(false);
     const stageRef = useRef<HTMLDivElement | null>(null);
+    const [hop, setHop] = useState(false);
+    const boyTimer = useRef<number | null>(null);
+
+    /* دوسة على الولد: بيتلفّ وبيقول حاجة — أي دوسة لازم يبان أثرها */
+    const tapBoy = () => {
+        const lines = ['أنا جاهز! 👋', 'دوس على فرع يا بطل! 🎯', 'يلا نلعب! 🎮', 'إيه يا وحش؟ 💪'];
+        setFlip((value) => !value);
+        setBubble({ show: true, text: lines[Math.floor(Math.random() * lines.length)] });
+        setHop(true);
+        if (boyTimer.current) window.clearTimeout(boyTimer.current);
+        boyTimer.current = window.setTimeout(() => {
+            setHop(false);
+            setBubble({ show: false, text: '' });
+        }, 1500);
+    };
     useEffect(() => {
         if (!leaving) {
             setOverlayMoved(false);
@@ -221,7 +236,13 @@ export function PlayApp() {
             <div className="hint">👆 دوس على أي فرع، الولد هيروح له ويفتح لك صفحته. العب من غير تسجيل، والتسجيل بس عشان تحفظ كوينزك.</div>
 
             <div className="stage" ref={stageRef}>
-                <img className="bg" src="./program/tree.webp" alt="شجرة مستر محمد صلاح" />
+                <img
+                    className="bg"
+                    srcSet="./program/tree-480.webp 480w, ./program/tree.webp 600w"
+                    sizes="(max-width: 560px) 96vw, 480px"
+                    src="./program/tree.webp"
+                    alt="شجرة مستر محمد صلاح"
+                />
                 <div className="bloom" style={{ opacity: coins > 0 ? 1 : 0 }} />
                 {HOTSPOTS.map((item) => (
                     <button
@@ -233,7 +254,17 @@ export function PlayApp() {
                         onClick={() => tapSpot(item)}
                     />
                 ))}
-                <div className={`boy${walking ? ' walking' : ''}${flip ? ' flip' : ''}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }}>
+                <div
+                    className={`boy${walking ? ' walking' : ''}${flip ? ' flip' : ''}${hop ? ' hop' : ''}`}
+                    style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                    onClick={tapBoy}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="الولد"
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') tapBoy();
+                    }}
+                >
                     <div className="inner">
                         <div className="crown" style={{ display: coins >= 50 ? 'block' : 'none' }}>
                             👑
