@@ -1856,3 +1856,46 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 }
 .ms-tree .panel button.ms-tree-unit { flex-direction: row; align-items: center; justify-content: space-between; }
 .ms-tree-grades { width: 100%; }
+
+/* ——— شجرة الموظفين: شاشتنا جوه إطاره ——— */
+.ms-tree .panel.wide { width: min(96vw, 940px); }
+.ms-tree .area-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 2px solid rgba(245, 197, 66, 0.35);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+}
+.ms-tree .area-head h2 { margin: 0; color: #f5c542; font-size: 19px; font-weight: 900; }
+.ms-tree .ghost {
+    background: transparent;
+    color: #f5c542;
+    border: 2px solid #f5c542;
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-weight: 800;
+    font-size: 12.5px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.ms-tree .ghost:hover { background: rgba(245, 197, 66, 0.14); }
+.ms-tree-screen {
+    --ms-cyan: #9fe3ff;
+    --ms-ink: #eaf1ff;
+    --ms-ink-2: #a6b6d8;
+    --ms-line: rgba(245, 197, 66, 0.22);
+    --ms-glass: rgba(255, 255, 255, 0.05);
+    --ms-strong: #ffffff;
+    --ds-ink: #eaf1ff;
+    --ds-ink-2: #a6b6d8;
+    --ds-hairline: rgba(245, 197, 66, 0.22);
+    --ds-page: transparent;
+    width: 100%;
+    min-width: 0;
+}
+.ms-tree-screen .ms-page { gap: 12px; }
+@media (max-width: 520px) {
+    .ms-tree-screen .ms-team { grid-template-columns: 1fr; }
+}
