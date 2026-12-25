@@ -1844,3 +1844,15 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-tree .ms-btn-ghost { background: transparent; color: #ffd750; border: 2px solid #f5c542; }
 .ms-tree .ms-play-score { color: #ffd750; }
 .ms-tree .ms-note { color: #cfe3ff; }
+.ms-tree .panel button.ms-tree-grade, .ms-tree .panel button.ms-tree-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    text-align: right;
+    margin-top: 0;
+}
+.ms-tree .panel button.ms-tree-unit { flex-direction: row; align-items: center; justify-content: space-between; }
+.ms-tree-grades { width: 100%; }
