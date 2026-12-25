@@ -83,6 +83,15 @@ export function PlayApp() {
         window.scrollTo(0, 0);
     };
 
+    /* أي صفحة غير الشجرة نفسها: ننزل بيها على طول عشان الطفل مايلفّش ورا الشجرة */
+    useEffect(() => {
+        if (route === '/play' || route === '') return;
+        const timer = window.setTimeout(() => {
+            document.querySelector('.ms-tree-body')?.scrollIntoView({ block: 'start' });
+        }, 60);
+        return () => window.clearTimeout(timer);
+    }, [route]);
+
     const addCoins = (n: number) => {
         const next = readCoins() + n;
         try {
