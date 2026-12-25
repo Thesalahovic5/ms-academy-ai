@@ -1,0 +1,99 @@
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:#07102e;color:#fff;font-family:'Segoe UI',Tahoma,Arial,sans-serif;min-height:100vh;
+     display:flex;flex-direction:column;align-items:center;padding-bottom:18px}
+a{color:inherit;text-decoration:none}
+header{width:100%;max-width:520px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.brand{font-weight:900;color:#f5c542;font-size:15px;line-height:1.2}
+.brand small{display:block;color:#fff;font-size:11.5px;font-weight:400}
+.coins{background:#0d1c4d;border:2px solid #f5c542;color:#ffd750;font-weight:900;padding:4px 12px;border-radius:20px;font-size:14px}
+.door{background:#f5c542;color:#07102e;font-weight:800;font-size:12px;padding:6px 12px;border-radius:20px}
+.hint{font-size:13px;color:#cfe3ff;text-align:center;padding:0 12px;margin-bottom:6px;line-height:1.55}
+.stage{position:relative;width:min(96vw,480px);aspect-ratio:600/1066;border-radius:22px;overflow:hidden;
+       box-shadow:0 10px 40px rgba(0,0,0,.6);background:#0d1c4d}
+.stage .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.hot{position:absolute;transform:translate(-50%,-50%);width:32%;height:10.5%;display:block;
+     border:3px solid transparent;border-radius:18px;background:transparent;z-index:6;
+     -webkit-tap-highlight-color:transparent;transition:border-color .18s,background .18s}
+.hot:active,.hot:focus{border-color:rgba(255,215,80,.95);background:rgba(255,215,80,.18);outline:none}
+.boy{position:absolute;left:24%;top:92%;width:26%;transform:translate(-50%,-100%);z-index:5;
+     background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.boy img{width:100%;display:block;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55));transition:transform .18s}
+.boy:active img,.boy.hop img{transform:translateY(-10%) scale(1.05)}
+.boy.flip img{transform:scaleX(-1)}
+.bubble{position:absolute;left:21%;top:67%;z-index:8;background:#fff;color:#12203c;font-weight:800;
+        font-size:13px;padding:6px 12px;border-radius:16px;transform:translate(0,-100%);
+        opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none}
+.bubble.show{opacity:1}
+main{width:100%;max-width:520px;padding:0 12px}
+.back{display:inline-block;margin:10px 0 4px;background:#0d1c4d;border:2px solid #f5c542;color:#ffd750;
+      font-weight:800;font-size:13px;padding:9px 16px;border-radius:999px}
+h1{font-size:19px;margin:12px 0 6px;color:#ffd750;line-height:1.4}
+h2{font-size:16px;margin:14px 0 6px;color:#ffd750}
+p{font-size:14px;line-height:1.75;color:#dbe7ff;margin:6px 0}
+.panel{background:#0d1c4d;border:2px solid #f5c542;border-radius:20px;padding:14px;margin:12px 0}
+.tile{display:block;background:#0d1c4d;border:2px solid #2b4a86;border-radius:16px;padding:14px;margin:8px 0}
+.tile:active,.tile:focus{border-color:#f5c542;outline:none}
+.tile b{display:block;font-size:15.5px;color:#fff;margin-bottom:3px}
+.tile span{font-size:12.5px;color:#9fb4d8}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0d1c4d;
+     border:2px solid #2b4a86;border-radius:14px;padding:13px 14px;margin:8px 0}
+.row:active,.row:focus{border-color:#f5c542;outline:none}
+.row b{font-size:14.5px;font-weight:700;color:#fff}
+.row span{font-size:12.5px;color:#9fb4d8;white-space:nowrap}
+table.words{width:100%;border-collapse:collapse;margin-top:8px;background:#0d1c4d;border-radius:14px;overflow:hidden}
+table.words th,table.words td{border-bottom:1px solid #1e3a6e;padding:9px 10px;font-size:13.5px;text-align:right}
+table.words th{background:#122a5c;color:#ffd750;font-weight:800}
+table.words td.en{direction:ltr;text-align:left;font-weight:700;color:#fff}
+table.words td.ar{color:#dbe7ff}
+.word{font-size:26px;font-weight:900;color:#ffd750;text-align:center;direction:ltr;margin:10px 0 14px;letter-spacing:.5px}
+.opt{display:block;width:100%;text-align:right;background:#122a5c;border:2px solid #2b4a86;color:#fff;
+     font-size:15px;font-weight:700;padding:14px;border-radius:14px;margin:8px 0;font-family:inherit;cursor:pointer}
+.opt:active{border-color:#f5c542}
+.opt.right{background:#14532d;border-color:#22c55e}
+.opt.wrong{background:#5a1420;border-color:#ef4444}
+.opt[disabled]{opacity:.92}
+.btn{display:block;width:100%;background:#f5c542;color:#07102e;font-weight:900;font-size:15px;
+     border:0;border-radius:999px;padding:14px;margin:10px 0 0;font-family:inherit;cursor:pointer}
+.btn.ghost{background:transparent;border:2px solid #f5c542;color:#ffd750}
+.meta{font-size:12.5px;color:#9fb4d8;text-align:center;margin:8px 0}
+input{width:100%;background:#122a5c;border:2px solid #2b4a86;color:#fff;font-size:15px;font-family:inherit;
+      padding:13px;border-radius:14px;margin:8px 0}
+input:focus{outline:none;border-color:#f5c542}
+.foot{width:100%;max-width:520px;text-align:center;color:#7f93b8;font-size:11.5px;padding:22px 12px 6px}
+#errbar{position:fixed;left:0;right:0;bottom:0;background:#7f1d1d;color:#fff;font-size:11.5px;
+        padding:6px 10px;z-index:99;display:none;line-height:1.4;direction:ltr;text-align:left}
+
+.stage .boy{transition:left .72s cubic-bezier(.34,.02,.3,1),top .72s cubic-bezier(.34,.02,.3,1),width .3s ease}
+.stage[data-go] .boy,.hot:focus ~ .boy{width:15.6%}
+.stage .boy img{transition:transform .18s}
+@keyframes bob{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-7%) rotate(2deg)}}
+.stage[data-go] .boy img,.hot:focus ~ .boy img{animation:bob .3s ease-in-out infinite alternate}
+.stage[data-go="stages"] .boy,.hot[data-k="stages"]:focus ~ .boy,.hot[data-k="stages"]:active ~ .boy{left:19%;top:42%}
+.stage[data-go="ranking"] .boy,.hot[data-k="ranking"]:focus ~ .boy,.hot[data-k="ranking"]:active ~ .boy{left:82%;top:42%}
+.stage[data-go="games"] .boy,.hot[data-k="games"]:focus ~ .boy,.hot[data-k="games"]:active ~ .boy{left:50%;top:60.5%}
+.stage[data-go="account"] .boy,.hot[data-k="account"]:focus ~ .boy,.hot[data-k="account"]:active ~ .boy{left:17%;top:65.5%}
+.stage[data-go="invite"] .boy,.hot[data-k="invite"]:focus ~ .boy,.hot[data-k="invite"]:active ~ .boy{left:85%;top:65.5%}
+.stage[data-go="foundation"] .boy,.hot[data-k="foundation"]:focus ~ .boy,.hot[data-k="foundation"]:active ~ .boy{left:68%;top:81.5%}
+.stage[data-go="stages"] .boy img,.hot[data-k="stages"]:focus ~ .boy img{transform:scaleX(-1)}
+.stage[data-go="account"] .boy img,.hot[data-k="account"]:focus ~ .boy img{transform:scaleX(-1)}
+.stage[data-go] .boy{z-index:9}
+.stage[data-go] .bubble{z-index:10}
+.stage[data-go] .hot{border-color:rgba(255,215,80,.55)}
+.stage[data-go="stages"] .hot[data-k="stages"],.stage[data-go="ranking"] .hot[data-k="ranking"],.stage[data-go="games"] .hot[data-k="games"],.stage[data-go="account"] .hot[data-k="account"],.stage[data-go="invite"] .hot[data-k="invite"],.stage[data-go="foundation"] .hot[data-k="foundation"]{border-color:#ffd750;background:rgba(255,215,80,.2)}
+.bubble{left:50%;top:26%;transform:translate(-50%,0);font-size:12.5px;line-height:1.35;text-align:center;max-width:62%;white-space:normal}
+.stage[data-go="stages"] .bubble{left:50%;top:44%}
+.stage[data-go="ranking"] .bubble{left:50%;top:44%}
+.stage[data-go="games"] .bubble{left:50%;top:62.5%}
+.stage[data-go="account"] .bubble{left:50%;top:67.5%}
+.stage[data-go="invite"] .bubble{left:50%;top:67.5%}
+.stage[data-go="foundation"] .bubble{left:50%;top:83.5%}
+.stage[data-go] .bubble,.hot:focus ~ .bubble{opacity:1}
+.bubble::after{content:""}
+.stage[data-go="stages"] .bubble::after,.hot[data-k="stages"]:focus ~ .bubble::after{content:"يلا نختار مرحلتك! 🎓"}
+.stage[data-go="ranking"] .bubble::after,.hot[data-k="ranking"]:focus ~ .bubble::after{content:"نشوف الأبطال! 🏆"}
+.stage[data-go="games"] .bubble::after,.hot[data-k="games"]:focus ~ .bubble::after{content:"يلا نلعب ونتعلم! 🎮"}
+.stage[data-go="account"] .bubble::after,.hot[data-k="account"]:focus ~ .bubble::after{content:"نشوف كوينزك! 🪙"}
+.stage[data-go="invite"] .bubble::after,.hot[data-k="invite"]:focus ~ .bubble::after{content:"هات صحابك! 🎁"}
+.stage[data-go="foundation"] .bubble::after,.hot[data-k="foundation"]:focus ~ .bubble::after{content:"نقوّي الأساس! ✏️"}
