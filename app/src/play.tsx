@@ -289,7 +289,7 @@ export function PlayApp() {
                 ) : null}
                 {!book ? <p className="ms-tree-note">بيحمّل…</p> : null}
 
-                {parts[1] === 'grades' ? (
+                {book && parts[1] === 'grades' ? (
                     <>
                         <section className="panel show" >
                             <h2>🎓 اختار مرحلتك</h2>
@@ -308,7 +308,7 @@ export function PlayApp() {
                     </>
                 ) : null}
 
-                {parts[1] === 'games' ? (
+                {book && parts[1] === 'games' ? (
                     <>
                         {daily ? (
                             <DailyCard
