@@ -263,6 +263,9 @@ export function Shell({ children, lang, setLang, pending }: { children: React.Re
                         ) : null}
                     </div>
                     <div className="ms-top-actions">
+                        <a className="ms-tel" href="tel:+201555537241" dir="ltr">
+                            01555537241
+                        </a>
                         <button type="button" className="ms-icon-btn" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label="language">
                             <Icon name="globe" />
                             <span>{lang === 'ar' ? 'EN' : 'ع'}</span>
