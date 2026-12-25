@@ -53,7 +53,7 @@ export function StaffHome({ lang }: { lang: Lang }) {
             </nav>
 
             <div className="ms-tree-body">
-                <section className="panel wide show">
+                <section className="panel wide show staff">
                     <div className="area-head">
                         <h2>{area.label}</h2>
                         <Link className="ghost" to={AREA_ROUTE[area.key] || '/'}>

@@ -1770,7 +1770,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     font-size: 14px;
     margin-top: 8px;
 }
-.ms-tree .panel button, .ms-tree .ms-card button.ms-btn {
+.ms-tree .panel:not(.staff) button, .ms-tree .ms-card button.ms-btn {
     margin-top: 12px;
     background: #f5c542;
     color: #07102e;
@@ -1784,7 +1784,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     text-decoration: none;
     box-shadow: none;
 }
-.ms-tree .panel button.ghost { background: transparent; color: #ffd750; border: 2px solid #f5c542; margin-right: 8px; }
+.ms-tree .panel:not(.staff) button.ghost { background: transparent; color: #ffd750; border: 2px solid #f5c542; margin-right: 8px; }
 .ms-tree .ms-tree-body { width: 100%; display: flex; flex-direction: column; align-items: center; }
 .ms-tree .ms-tree-note { color: #9fe3ff; font-size: 14px; padding: 12px; }
 .ms-tree-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
@@ -1844,7 +1844,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-tree .ms-btn-ghost { background: transparent; color: #ffd750; border: 2px solid #f5c542; }
 .ms-tree .ms-play-score { color: #ffd750; }
 .ms-tree .ms-note { color: #cfe3ff; }
-.ms-tree .panel button.ms-tree-grade, .ms-tree .panel button.ms-tree-unit {
+.ms-tree .panel:not(.staff) button.ms-tree-grade, .ms-tree .panel:not(.staff) button.ms-tree-unit {
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -1854,7 +1854,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     text-align: right;
     margin-top: 0;
 }
-.ms-tree .panel button.ms-tree-unit { flex-direction: row; align-items: center; justify-content: space-between; }
+.ms-tree .panel:not(.staff) button.ms-tree-unit { flex-direction: row; align-items: center; justify-content: space-between; }
 .ms-tree-grades { width: 100%; }
 
 /* ——— شجرة الموظفين: شاشتنا جوه إطاره ——— */
