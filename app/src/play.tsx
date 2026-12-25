@@ -77,19 +77,6 @@ export function PlayApp() {
             .catch(() => setBook({ grades: [] }));
     }, []);
 
-    useEffect(() => {
-        if (!leaving) {
-            setOverlayMoved(false);
-            return;
-        }
-        const raf = window.requestAnimationFrame(() => setOverlayMoved(true));
-        const timer = window.setTimeout(() => setLeaving(null), 1500);
-        return () => {
-            window.cancelAnimationFrame(raf);
-            window.clearTimeout(timer);
-        };
-    }, [leaving]);
-
     const go = (path: string) => {
         window.location.hash = path;
         setRoute(path);
@@ -178,6 +165,19 @@ export function PlayApp() {
     const [bubble, setBubble] = useState<{ show: boolean; text: string }>({ show: false, text: '' });
     const [leaving, setLeaving] = useState<null | { fromX: number; fromY: number; x: number; y: number; label: string; flip: boolean }>(null);
     const [overlayMoved, setOverlayMoved] = useState(false);
+    useEffect(() => {
+        if (!leaving) {
+            setOverlayMoved(false);
+            return;
+        }
+        const raf = window.requestAnimationFrame(() => setOverlayMoved(true));
+        const timer = window.setTimeout(() => setLeaving(null), 1500);
+        return () => {
+            window.cancelAnimationFrame(raf);
+            window.clearTimeout(timer);
+        };
+    }, [leaving]);
+
     const gradesRef = useRef<HTMLDivElement | null>(null);
 
     /* الصفحة بتفتح على طول مع الدوسة، والولد بيمشي في طبقة فوقها — مش بوابة قبلها */
