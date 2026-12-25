@@ -325,7 +325,7 @@ export function PlayApp() {
                         <h2>✏️ التأسيس</h2>
                         <p>ابدأ من أولى ابتدائي، وامشي مرحلة مرحلة لحد ما الأساس يقوى.</p>
                         <div className="ms-tree-grades">
-                            {book?.grades.slice(0, 3).map((row) => (
+                            {book?.grades.filter((row) => row.g <= 3).sort((a, b) => a.g - b.g).map((row) => (
                                 <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
                                     <b>{row.ar}</b>
                                     <span>{row.units.length} وحدات</span>
