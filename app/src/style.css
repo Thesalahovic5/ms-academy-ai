@@ -2,22 +2,6 @@ html, body, #root { margin: 0; min-height: 100%; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { background: #060b1c; }
 
-@font-face {
-    font-family: "Cairo";
-    src: url("/fonts/cairo-arabic.woff2") format("woff2");
-    font-weight: 200 900;
-    font-style: normal;
-    font-display: swap;
-    unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
-}
-@font-face {
-    font-family: "Cairo";
-    src: url("/fonts/cairo-latin.woff2") format("woff2");
-    font-weight: 200 900;
-    font-style: normal;
-    font-display: swap;
-    unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
-}
 
 /* Arabic first: the kit's Latin faces have no Arabic glyphs, so lead with Arabic faces
    and keep the kit's stack behind them for digits and Latin words. */
@@ -1960,4 +1944,17 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     font-weight: 800;
     text-decoration: none;
     white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+    .ms-tree header { padding: 6px 10px; gap: 6px; }
+    .ms-tree header .brand { font-size: 14px; }
+    .ms-tree header .brand small { font-size: 11px; }
+    .ms-tree .hint { font-size: 12.5px; line-height: 1.55; margin-bottom: 4px; }
+    .ms-tree .stage {
+        width: min(96vw, calc((100vh - 92px) * 0.5625));
+        max-height: calc(100vh - 92px);
+        width: min(96vw, calc((100svh - 92px) * 0.5625));
+        max-height: calc(100svh - 92px);
+    }
 }
