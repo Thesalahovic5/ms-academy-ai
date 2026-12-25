@@ -1359,3 +1359,62 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-req-body { grid-column: 1 / -1; grid-row: 2; font-size: 12px; line-height: 18px; color: #e8eefc; }
 .ms-req-when { grid-column: 2; grid-row: 1; font-size: 9.5px; color: #7f8fac; }
 .ms-req-hand { grid-column: 3; grid-row: 1; border: 0; background: none; color: var(--ms-cyan); font-family: inherit; font-size: 10.5px; cursor: pointer; padding: 0; }
+
+/* ——— جانب الطالب: ألعاب المنهج (نفس تصميم البرنامج) ——— */
+.ms-play { min-height: 100vh; background: #060b1c; color: #e8eefc; }
+.ms-play-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    background: rgba(8, 14, 32, 0.96);
+    border-bottom: 1px solid var(--ms-line);
+}
+.ms-play-logo { width: 34px; height: 34px; border-radius: 50%; flex: none; }
+.ms-play-id { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ms-play-id b { font-size: 13px; color: #fff; }
+.ms-play-id span { font-size: 10px; color: #93a3c4; }
+.ms-play-coins { flex: none; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: rgba(255, 210, 125, 0.14); color: #ffd27d; }
+.ms-play-body { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 28px; max-width: 560px; margin: 0 auto; }
+.ms-play-hello .ms-play-hi { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #fff; }
+.ms-play-grades { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ms-play-grade, .ms-play-unit {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--ms-line);
+    background: rgba(255, 255, 255, 0.04);
+    color: inherit;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.ms-play-grade b, .ms-play-unit b { font-size: 12.5px; color: #fff; }
+.ms-play-grade span, .ms-play-unit span { font-size: 10.5px; color: #93a3c4; }
+.ms-play-units { display: flex; flex-direction: column; gap: 8px; }
+.ms-play-word { margin: 6px 0 12px; font-size: 22px; font-weight: 800; color: #fff; letter-spacing: 0.2px; }
+.ms-play-options { display: flex; flex-direction: column; gap: 8px; }
+.ms-play-option {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--ms-line);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e8eefc;
+    font-family: inherit;
+    font-size: 13.5px;
+    text-align: start;
+    cursor: pointer;
+}
+.ms-play-option.is-right { background: rgba(61, 220, 151, 0.18); border-color: #3ddc97; color: #b8f5d8; }
+.ms-play-option.is-wrong { background: rgba(255, 107, 107, 0.16); border-color: #ff6b6b; color: #ffc2c2; }
+.ms-play-quizbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ms-play-back { align-self: flex-start; }
+.ms-play-next { margin-top: 12px; }
+.ms-play-result { text-align: center; }
+.ms-play-score { margin: 6px 0; font-size: 30px; font-weight: 800; color: #fff; }
+.ms-play-form { display: flex; flex-direction: column; gap: 8px; }

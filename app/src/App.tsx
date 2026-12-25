@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppsAdminScreen } from './appsadmin';
 import { WhatsAppScreen } from './whatsapp';
+import { PlayApp } from './play';
 import {
     Bullets,
     ButtonLink,
@@ -788,6 +789,8 @@ export function App() {
     const { log, add } = useRequestLog();
     const { lang, setLang } = useLang();
     const pending = pendingApprovals().length;
+    /* جانب الطالب بيفتح من غير تسجيل ومن غير شريط الموظفين: صفحة لوحدها بتصميم البرنامج. */
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#/play')) return <PlayApp />;
     return (
         <Shell lang={lang} setLang={setLang} pending={pending}>
             <Routes>
