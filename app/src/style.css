@@ -1921,3 +1921,18 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     font-family: inherit;
 }
 .ms-staff-tab.active { background: #f5c542; color: #07102e; }
+
+.ms-tree .ms-tree-back {
+    align-self: center;
+    margin: 10px 0 2px;
+    background: transparent;
+    color: #f5c542;
+    border: 2px solid #f5c542;
+    border-radius: 20px;
+    padding: 7px 18px;
+    font-weight: 800;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+}
+.ms-tree .ms-tree-back:hover { background: rgba(245, 197, 66, 0.14); }

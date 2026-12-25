@@ -115,6 +115,7 @@ export function PlayApp() {
     };
 
     const parts = route.split('/').filter(Boolean);
+    const onBranch = parts.length > 1;
     const grade = parts[1] === 's' || parts[1] === 'u' ? book?.grades.find((item) => String(item.g) === parts[2]) : undefined;
     const unit = parts[1] === 'u' ? grade?.units.find((item) => String(item.n) === parts[3]) : undefined;
 
@@ -186,6 +187,7 @@ export function PlayApp() {
                 <div className="ver">جديد: البرنامج كله في لينك واحد ⭐</div>
             </header>
 
+            {!onBranch ? (<>
             <div className="hint">👆 دوس على أي فرع، الولد هيروح له ويفتح لك صفحته. العب من غير تسجيل، والتسجيل بس عشان تحفظ كوينزك.</div>
 
             <div className="stage">
@@ -214,7 +216,14 @@ export function PlayApp() {
                 </div>
             </div>
 
+            </>) : null}
+
             <div className="ms-tree-body">
+                {onBranch ? (
+                    <button type="button" className="ms-tree-back" onClick={() => go('/play')}>
+                        ← رجوع للشجرة
+                    </button>
+                ) : null}
                 {!book ? <p className="ms-tree-note">بيحمّل…</p> : null}
 
                 {book && parts.length <= 1 ? (
