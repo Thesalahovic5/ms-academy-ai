@@ -178,15 +178,26 @@
         var bh=bw*1.777;
         var feetY=Math.round(ar.top+ar.height-sr.top+sr.height*0.01);
         var side=(cx<=sr.width/2)?1:-1;
-        var cand=cx+side*(ar.width/2+bw/2+4);
-        var clash=false, others=stage.querySelectorAll('a.hot');
-        for(var q=0;q<others.length;q++){
-          if(others[q]===a){continue;}
-          var o=others[q].getBoundingClientRect();
-          var ol=o.left-sr.left, orr=o.right-sr.left, ot=o.top-sr.top, ob=o.bottom-sr.top;
-          if(cand+bw/2>ol-6 && cand-bw/2<orr+6 && feetY>ot-8 && feetY-bh<ob+8){clash=true;}
+        var others=stage.querySelectorAll('a.hot');
+        function clashAt(x,y){
+          for(var q=0;q<others.length;q++){
+            if(others[q]===a){continue;}
+            var o=others[q].getBoundingClientRect();
+            var ol=o.left-sr.left, orr=o.right-sr.left, ot=o.top-sr.top, ob=o.bottom-sr.top;
+            if(x+bw/2>ol-6 && x-bw/2<orr+6 && y>ot-8 && y-bh<ob+8){return true;}
+          }
+          return false;
         }
-        var feetX=Math.round(clash?cx:cand);
+        /* جنب الكارت الأول، وبعدين الناحية التانية، وبعدين تحته */
+        var c1=cx+side*(ar.width/2+bw/2+4);
+        var c2=cx-side*(ar.width/2+bw/2+4);
+        var belowY=Math.min(Math.round(sr.height*0.94), Math.round(ar.top+ar.height-sr.top+bh+6));
+        var feetX, fy;
+        if(!clashAt(c1,feetY)){feetX=c1; fy=feetY;}
+        else if(!clashAt(c2,feetY)){feetX=c2; fy=feetY;}
+        else {feetX=cx; fy=belowY;}
+        feetX=Math.max(bw/2+4, Math.min(sr.width-bw/2-4, Math.round(feetX)));
+        feetY=fy;
         if(boy){
           var br=boy.getBoundingClientRect();
           var bcx=br.left+br.width/2-sr.left;
