@@ -1729,7 +1729,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     pointer-events: none;
 }
 .ms-tree .bubble.show { opacity: 1; }
-.ms-tree .panel, .ms-tree .ms-card {
+.ms-tree .panel:not(.staff), .ms-tree .panel:not(.staff) .ms-card {
     width: min(96vw, 480px);
     background: #0d1c4d;
     border: 2px solid #f5c542;
@@ -1740,11 +1740,11 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     color: #fff;
     box-shadow: none;
 }
-.ms-tree .panel.show, .ms-tree .ms-card { animation: msPop 0.35s ease; }
+.ms-tree .panel.show:not(.staff), .ms-tree .panel:not(.staff) .ms-card { animation: msPop 0.35s ease; }
 @keyframes msPop { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
-.ms-tree .panel h2, .ms-tree .ms-card-head h2 { color: #f5c542; font-size: 20px; margin: 0 0 8px; }
-.ms-tree .panel p, .ms-tree .panel li, .ms-tree .ms-note { font-size: 15.5px; line-height: 1.9; color: #fff; }
-.ms-tree .panel input {
+.ms-tree .panel:not(.staff) h2, .ms-tree .panel:not(.staff) .ms-card-head h2 { color: #f5c542; font-size: 20px; margin: 0 0 8px; }
+.ms-tree .panel:not(.staff) p, .ms-tree .panel:not(.staff) li, .ms-tree .panel:not(.staff) .ms-note { font-size: 15.5px; line-height: 1.9; color: #fff; }
+.ms-tree .panel:not(.staff) input {
     width: 100%;
     padding: 10px;
     border-radius: 12px;
