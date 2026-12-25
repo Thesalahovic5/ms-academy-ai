@@ -191,8 +191,8 @@
         /* جنب الكارت الأول، وبعدين الناحية التانية، وبعدين تحته */
         var c1=cx+side*(ar.width/2+bw/2+4);
         var c2=cx-side*(ar.width/2+bw/2+4);
-        if(c1+bw/2>sr.width-2){c1=null;}
-        if(c2-bw/2<2){c2=null;}
+        if(c1+bw/2>sr.width-2||c1-bw/2<2){c1=null;}
+        if(c2+bw/2>sr.width-2||c2-bw/2<2){c2=null;}
         var belowY=Math.min(Math.round(sr.height*0.94), Math.round(ar.top+ar.height-sr.top+bh+6));
         var feetX, fy;
         if(c1!==null&&!clashAt(c1,feetY)){feetX=c1; fy=feetY;}
