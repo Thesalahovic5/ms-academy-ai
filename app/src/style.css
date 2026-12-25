@@ -1626,3 +1626,10 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 }
 .ms-play-form { display: flex; flex-direction: column; gap: 9px; }
 .ms-play-daily { border: 2px solid rgba(247, 201, 72, 0.55); }
+/* تصحيحات شكل جانب الطالب */
+.ms-play, .ms-play * { box-sizing: border-box; }
+.ms-play-grade b, .ms-play-unit b { color: var(--ink); }
+.ms-play-grade span, .ms-play-unit span { color: #6b7c99; }
+.ms-play-hi, .ms-play-word, .ms-play-score { color: var(--ink); }
+.ms-play-body { padding: 16px 14px 30px; }
+.ms-play-head { padding: 10px 14px; }
