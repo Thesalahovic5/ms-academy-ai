@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from '@instinct/files';
-import { EmployeesScreen, Lang } from './shell';
+import { EmployeesScreen } from './shell';
+import type { Lang } from './shell';
 import { StudentsScreen } from './students';
 import { ApprovalCenter, EducationStudio } from './screens';
 import { FinanceScreen } from './finance';
@@ -33,9 +34,9 @@ export function StaffHome({ lang }: { lang: Lang }) {
                     MS ACADEMY
                     <small>مستر محمد صلاح · 01555537241</small>
                 </div>
-                <a className="ghost" href="../">
+                <Link className="ghost" to="/">
                     رجوع للبرنامج ↗
-                </a>
+                </Link>
             </header>
 
             <nav className="ms-staff-nav">
