@@ -1,6 +1,6 @@
 /* جانب الطالب: ألعاب من كلمات المنهج، من غير تسجيل.
    بيفتح من غير حساب، والكوينز على الجهاز. التصميم بتاع البرنامج نفسه، مش تصميم تاني. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import logoBadge from './photos/logo-badge-small.png';
 
 type WordUnit = { n: number; t: string; w: [string, string, string?][] };
@@ -140,29 +140,76 @@ export function PlayApp() {
 
     const totalWords = book ? book.grades.reduce((sum, row) => sum + row.units.reduce((inner, unitRow) => inner + unitRow.w.length, 0), 0) : 0;
 
+    const HOTSPOTS: { key: string; x: number; y: number; label: string; to?: string }[] = [
+        { key: 'stages', x: 19, y: 36, label: 'يلا نختار مرحلتك! 🎓' },
+        { key: 'ranking', x: 82, y: 36, label: 'نشوف الأبطال! 🏆', to: '/play/rank' },
+        { key: 'games', x: 50, y: 54.5, label: 'يلا نلعب ونتعلم! 🎮' },
+        { key: 'account', x: 18, y: 59.5, label: 'نشوف كوينزك! 🪙', to: '/play/acc' },
+        { key: 'invite', x: 84, y: 59.5, label: 'هات صحابك! 🎁', to: '/play/invite' },
+        { key: 'foundation', x: 68, y: 75.5, label: 'نقوّي الأساس! ✏️', to: '/play/f' },
+    ];
+    const [spot, setSpot] = useState({ x: 26, y: 89.5, active: '' });
+    const [walking, setWalking] = useState(false);
+    const [flip, setFlip] = useState(false);
+    const [bubble, setBubble] = useState<{ show: boolean; text: string }>({ show: false, text: '' });
+    const gradesRef = useRef<HTMLDivElement | null>(null);
+
+    const tapSpot = (spotItem: { key: string; x: number; y: number; label: string; to?: string }) => {
+        setFlip(spotItem.x < spot.x);
+        setWalking(true);
+        setSpot({ x: spotItem.x, y: spotItem.y, active: spotItem.key });
+        setBubble({ show: true, text: spotItem.label });
+        window.setTimeout(() => {
+            setWalking(false);
+            if (spotItem.to) go(spotItem.to);
+            else gradesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 1150);
+    };
+
     return (
-        <div className="ms-play">
-            <header className="ms-play-head">
-                <img src={logoBadge} alt="" className="ms-play-logo" />
-                <div className="ms-play-id">
-                    <b>إم إس أكاديمي</b>
-                    <span>مستر محمد صلاح · 01555537241</span>
+        <div className="ms-tree">
+            <header>
+                <div className="brand">
+                    SAVIOR ENGLISH
+                    <small>مستر محمد صلاح · 01555537241</small>
                 </div>
-                <span className="ms-play-coins">🪙 {coins}</span>
+                <div className="coins">🪙 {coins} كوين</div>
+                <div className="ver">جديد: البرنامج كله في لينك واحد ⭐</div>
             </header>
 
-            <main className="ms-play-body">
-                {!book ? <p className="ms-note">بيحمّل…</p> : null}
+            <div className="hint">👆 دوس على أي فرع، الولد هيروح له ويفتح لك صفحته. العب من غير تسجيل، والتسجيل بس عشان تحفظ كوينزك.</div>
+
+            <div className="stage">
+                <img className="bg" src="./program/tree.webp" alt="شجرة مستر محمد صلاح" />
+                <div className="bloom" style={{ opacity: coins > 0 ? 1 : 0 }} />
+                {HOTSPOTS.map((item) => (
+                    <button
+                        key={item.key}
+                        type="button"
+                        className={`hot${spot.active === item.key ? ' active' : ''}`}
+                        style={{ left: `${item.x}%`, top: `${item.y}%` }}
+                        aria-label={item.label}
+                        onClick={() => tapSpot(item)}
+                    />
+                ))}
+                <div className={`boy${walking ? ' walking' : ''}${flip ? ' flip' : ''}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }}>
+                    <div className="inner">
+                        <div className="crown" style={{ display: coins >= 50 ? 'block' : 'none' }}>
+                            👑
+                        </div>
+                        <img src="./program/boy.webp" alt="" />
+                    </div>
+                </div>
+                <div className={`bubble${bubble.show ? ' show' : ''}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }}>
+                    {bubble.text}
+                </div>
+            </div>
+
+            <div className="ms-tree-body">
+                {!book ? <p className="ms-tree-note">بيحمّل…</p> : null}
 
                 {book && parts.length <= 1 ? (
                     <>
-                        <section className="ms-card ms-play-hello">
-                            <p className="ms-play-hi">أهلاً يا بطل 👋</p>
-                            <p className="ms-note">
-                                العب من غير تسجيل. {totalWords} كلمة من المنهج، و{book.grades.length} مرحلة. الكوينز بتاعتك بتتحفظ على الجهاز ده.
-                            </p>
-                        </section>
-
                         {daily ? (
                             <DailyCard
                                 question={daily}
@@ -180,71 +227,156 @@ export function PlayApp() {
                             />
                         ) : null}
 
-                        <section className="ms-card">
-                            <div className="ms-card-head">
-                                <h2>اختار مرحلتك</h2>
-                            </div>
-                            <div className="ms-play-grades">
+                        <section className="panel show" ref={gradesRef}>
+                            <h2>🎓 اختار مرحلتك</h2>
+                            <p>
+                                {totalWords} كلمة من المنهج، و{book.grades.length} مرحلة. كل مرحلة فيها وحداتها، والوحدة لعبة من 8 أسئلة.
+                            </p>
+                            <div className="ms-tree-grades">
                                 {book.grades.map((row) => (
-                                    <button key={row.g} type="button" className="ms-play-grade" onClick={() => go(`/play/s/${row.g}`)}>
+                                    <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
                                         <b>{row.ar}</b>
                                         <span>{row.units.length} وحدات</span>
                                     </button>
                                 ))}
                             </div>
                         </section>
-
-                        <section className="ms-card">
-                            <div className="ms-card-head">
-                                <h2>حسابي</h2>
-                            </div>
-                            {profile ? (
-                                <p className="ms-note">
-                                    اسمك: <b>{profile.name}</b> · كودك: <b>{profile.code}</b> — اكتب الكود ده على أي موبايل تاني وتلاقي كوينزك.
-                                </p>
-                            ) : (
-                                <div className="ms-play-form">
-                                    <input className="ms-input" placeholder="اكتب اسمك (اختياري)" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} />
-                                    <button type="button" className="ms-btn ms-btn-primary" onClick={saveProfile} disabled={!nameDraft.trim()}>
-                                        افتح حسابي
-                                    </button>
-                                    <p className="ms-note">مش لازم — تقدر تلعب من غير حساب. الحساب بس بيحفظ كوينزك باسمك.</p>
-                                </div>
-                            )}
-                        </section>
                     </>
                 ) : null}
 
                 {grade && !unit ? (
-                    <>
-                        <button type="button" className="ms-btn ms-btn-ghost ms-play-back" onClick={() => go('/play')}>
+                    <section className="panel show">
+                        <h2>📚 {grade.ar}</h2>
+                        <div className="ms-tree-units">
+                            {grade.units.filter((row) => row.w.filter((word) => word[0] && word[1]).length >= 4).map((row) => (
+                                <button key={row.n} type="button" className="ms-tree-unit" onClick={() => go(`/play/u/${grade.g}/${row.n}`)}>
+                                    <b>{row.t}</b>
+                                    <span>{row.w.length} كلمة</span>
+                                </button>
+                            ))}
+                        </div>
+                        <button type="button" className="ghost" onClick={() => go('/play')}>
                             → رجوع
                         </button>
-                        <section className="ms-card">
-                            <div className="ms-card-head">
-                                <h2>{grade.ar}</h2>
-                            </div>
-                            <div className="ms-play-units">
-                                {grade.units.filter((row) => row.w.filter((word) => word[0] && word[1]).length >= 4).map((row) => (
-                                    <button key={row.n} type="button" className="ms-play-unit" onClick={() => go(`/play/u/${grade.g}/${row.n}`)}>
-                                        <b>{row.t}</b>
-                                        <span>{row.w.length} كلمة</span>
-                                    </button>
-                                ))}
-                            </div>
-                        </section>
-                    </>
-                ) : null}
-
-                {grade && unit ? <Quiz gradeAr={grade.ar} unit={unit} onBack={() => go(`/play/s/${grade.g}`)} onCoin={() => addCoins(1)} /> : null}
-
-                {book && parts[1] === 'acc' ? (
-                    <section className="ms-card">
-                        <p className="ms-note">كوينزك: {coins}</p>
                     </section>
                 ) : null}
-            </main>
+
+                {grade && unit ? (
+                    <div className="ms-play">
+                        <Quiz gradeAr={grade.ar} unit={unit} onBack={() => go(`/play/s/${grade.g}`)} onCoin={() => addCoins(1)} />
+                    </div>
+                ) : null}
+
+                {parts[1] === 'acc' ? (
+                    <section className="panel show">
+                        <h2>🪙 حسابي</h2>
+                        <p>كوينزك: {coins} 🪙</p>
+                        {profile ? (
+                            <p>
+                                اسمك: <b>{profile.name}</b> · كودك: <b>{profile.code}</b> — اكتب الكود ده على أي موبايل تاني وتلاقي كوينزك.
+                            </p>
+                        ) : (
+                            <>
+                                <p>مش لازم تسجّل عشان تلعب. الحساب بس بيحفظ كوينزك باسمك.</p>
+                                <input placeholder="اكتب اسمك" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} />
+                                <button type="button" onClick={saveProfile} disabled={!nameDraft.trim()}>
+                                    افتح حسابي
+                                </button>
+                            </>
+                        )}
+                        <button type="button" className="ghost" onClick={() => go('/play')}>
+                            → رجوع للشجرة
+                        </button>
+                    </section>
+                ) : null}
+
+                {parts[1] === 'invite' ? (
+                    <section className="panel show">
+                        <h2>🎁 هات صحابك</h2>
+                        <p>ابعت اللينك لصحابك، وكل صاحب يدخل منه ياخد هدية 🎉</p>
+                        <input readOnly value={typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : ''} />
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const link = `${window.location.origin}${window.location.pathname}`;
+                                if (navigator.share) navigator.share({ title: 'ألعاب مستر محمد صلاح', text: 'تعالى العب معانا 🎁', url: link });
+                                else if (navigator.clipboard) navigator.clipboard.writeText(link);
+                            }}
+                        >
+                            ابعت اللينك 📤
+                        </button>
+                        <button type="button" className="ghost" onClick={() => go('/play')}>
+                            → رجوع للشجرة
+                        </button>
+                    </section>
+                ) : null}
+
+                {parts[1] === 'f' ? (
+                    <section className="panel show">
+                        <h2>✏️ التأسيس</h2>
+                        <p>ابدأ من أولى ابتدائي، وامشي مرحلة مرحلة لحد ما الأساس يقوى.</p>
+                        <div className="ms-tree-grades">
+                            {book?.grades.slice(0, 3).map((row) => (
+                                <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
+                                    <b>{row.ar}</b>
+                                    <span>{row.units.length} وحدات</span>
+                                </button>
+                            ))}
+                        </div>
+                        <button type="button" className="ghost" onClick={() => go('/play')}>
+                            → رجوع للشجرة
+                        </button>
+                    </section>
+                ) : null}
+
+                {parts[1] === 'rank' ? <RankPanel /> : null}
+            </div>
+
+            <footer>Mr Mohamed Salah · Savior English · 01555537241</footer>
         </div>
+    );
+}
+
+
+const SUPABASE_URL = 'https://nvgjoudgbycktynujbin.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_I8OGzqzm6ly1_iewi5AmOQ_BvhZAJ2e';
+
+type RankRow = { name: string; score: number; grade: string; rank: number };
+
+/* الترتيب الحقيقي من نفس قاعدة بيانات البرنامج — من غير أي أرقام متألفة */
+function RankPanel() {
+    const [rows, setRows] = useState<RankRow[] | null>(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        fetch(`${SUPABASE_URL}/rest/v1/rpc/game_rank`, {
+            method: 'POST',
+            headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ p_code: '', p_grade: null }),
+        })
+            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+            .then((data: { top?: RankRow[] }) => setRows(Array.isArray(data?.top) ? data.top : []))
+            .catch(() => setFailed(true));
+    }, []);
+
+    return (
+        <section className="panel show">
+            <h2>🏆 الترتيب</h2>
+            {failed ? <p>النت واقع شوية، جرّب تاني بعد شوية.</p> : null}
+            {!failed && rows === null ? <p>بيحمّل…</p> : null}
+            {!failed && rows && rows.length === 0 ? <p>لسه مفيش نتايج. أول ما حد يخلّص مرحلة اسمه يظهر هنا.</p> : null}
+            {!failed && rows && rows.length > 0 ? (
+                <ol className="ms-tree-rank">
+                    {rows.map((row) => (
+                        <li key={`${row.rank}-${row.name}`}>
+                            <b>{row.name}</b>
+                            <span>{row.score}</span>
+                        </li>
+                    ))}
+                </ol>
+            ) : null}
+            <p style={{ fontSize: 13, color: '#9fe3ff' }}>اللي ظاهر هنا طلبة لعبوا فعلاً على البرنامج.</p>
+        </section>
     );
 }
 
