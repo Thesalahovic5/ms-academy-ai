@@ -1427,3 +1427,202 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-play-result { text-align: center; }
 .ms-play-score { margin: 6px 0; font-size: 30px; font-weight: 800; color: #fff; }
 .ms-play-form { display: flex; flex-direction: column; gap: 8px; }
+
+/* ===== جانب الطالب بشكل برنامج مستر محمد صلاح: ناڤي + دهبي + كروت بيضاء ===== */
+.ms-play {
+    --navy: #1b2a4a;
+    --navy-3: #0f1a30;
+    --red: #d21d2b;
+    --red-2: #ef2b3a;
+    --gold: #f7c948;
+    --green: #22a06b;
+    --ink: #12203c;
+    min-height: 100vh;
+    background-color: #1b2a4a;
+    background-image: radial-gradient(circle at 50% -10%, #2a3d68 0%, #1b2a4a 45%, #0f1a30 100%);
+    color: #fff;
+    font-family: "Segoe UI", system-ui, -apple-system, "Noto Naskh Arabic", Tahoma, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+.ms-play-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    background: rgba(9, 17, 33, 0.55);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(6px);
+}
+.ms-play-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 2px solid var(--red);
+    background: #12203c;
+    flex: none;
+}
+.ms-play-id { display: flex; flex-direction: column; line-height: 1.15; flex: 1; min-width: 0; }
+.ms-play-id b { font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-play-id span { font-size: 10.5px; color: #8fa0bd; letter-spacing: 0.3px; }
+.ms-play-coins {
+    font-size: 13px;
+    font-weight: 900;
+    color: var(--gold);
+    background: rgba(247, 201, 72, 0.14);
+    border: 1px solid rgba(247, 201, 72, 0.4);
+    padding: 6px 11px;
+    border-radius: 999px;
+    flex: none;
+}
+.ms-play-body {
+    flex: 1;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px 14px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.ms-play .ms-card {
+    background: #fff;
+    color: var(--ink);
+    border: 0;
+    border-radius: 18px;
+    padding: 18px 16px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.ms-play .ms-card-head h2 { font-size: 15px; font-weight: 800; color: var(--ink); }
+.ms-play .ms-note { color: #5c6b85; font-size: 13.5px; font-weight: 700; }
+.ms-play-hi { font-size: 21px; font-weight: 900; color: #fff; margin: 0; }
+.ms-play-hello { display: flex; flex-direction: column; gap: 6px; }
+.ms-kind {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #6b4a00;
+    background: rgba(247, 201, 72, 0.9);
+    border-radius: 999px;
+    padding: 4px 10px;
+}
+.ms-play-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ms-play-grade {
+    background: #fff;
+    color: var(--ink);
+    border: 0;
+    border-radius: 14px;
+    padding: 13px 12px;
+    box-shadow: 0 3px 0 #c9d3e3;
+    text-align: right;
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 66px;
+    justify-content: center;
+    cursor: pointer;
+}
+.ms-play-grade:active { transform: translateY(1px); box-shadow: 0 1px 0 #c9d3e3; }
+.ms-play-grade b { font-size: 14px; font-weight: 800; }
+.ms-play-grade span { font-size: 11px; color: #6b7c99; font-weight: 700; }
+.ms-play-units { display: flex; flex-direction: column; gap: 9px; }
+.ms-play-unit {
+    background: #f4f7fb;
+    border: 2px solid #dbe3ef;
+    border-radius: 14px;
+    padding: 12px 14px;
+    color: var(--ink);
+    font: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 56px;
+    cursor: pointer;
+    text-align: right;
+}
+.ms-play-unit b { font-size: 15px; font-weight: 800; }
+.ms-play-unit span { font-size: 12px; color: #6b7c99; font-weight: 700; }
+.ms-play-word {
+    font-size: 26px;
+    font-weight: 900;
+    text-align: center;
+    color: var(--ink);
+    direction: ltr;
+    margin: 4px 0;
+    word-break: break-word;
+}
+.ms-play-options { display: flex; flex-direction: column; gap: 9px; }
+.ms-play-option {
+    background: #f4f7fb;
+    border: 2px solid #dbe3ef;
+    border-radius: 14px;
+    padding: 14px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: right;
+    min-height: 56px;
+    cursor: pointer;
+    line-height: 1.4;
+}
+.ms-play-option.is-right { background: #e6f7ef; border-color: var(--green); color: #0d6b46; }
+.ms-play-option.is-wrong { background: #fdecee; border-color: var(--red); color: #8d111b; }
+.ms-play-option:disabled { opacity: 1; }
+.ms-play .ms-btn-primary {
+    background: linear-gradient(180deg, var(--red-2), var(--red));
+    color: #fff;
+    border: 0;
+    border-radius: 18px;
+    min-height: 56px;
+    font-size: 16px;
+    font-weight: 800;
+    box-shadow: 0 4px 0 #8d111b;
+}
+.ms-play .ms-btn-ghost {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 18px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 800;
+}
+.ms-play-back {
+    background: none;
+    border: 0;
+    color: #8fa0bd;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 0;
+    cursor: pointer;
+    align-self: flex-start;
+}
+.ms-play-quiz { display: flex; flex-direction: column; gap: 14px; }
+.ms-play-quizbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ms-play-quizbar span { font-size: 12px; color: #c9d6ea; font-weight: 700; }
+.ms-play-score { font-size: 34px; font-weight: 900; color: var(--ink); text-align: center; margin: 6px 0; }
+.ms-play-result { text-align: center; }
+.ms-play .ms-row-actions { display: flex; flex-direction: column; gap: 9px; }
+.ms-play .ms-input {
+    border: 2px solid #dbe3ef;
+    border-radius: 14px;
+    padding: 13px 14px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    background: #f4f7fb;
+    min-height: 56px;
+    width: 100%;
+}
+.ms-play-form { display: flex; flex-direction: column; gap: 9px; }
+.ms-play-daily { border: 2px solid rgba(247, 201, 72, 0.55); }
