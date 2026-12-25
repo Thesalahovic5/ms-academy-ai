@@ -256,7 +256,11 @@ export function PlayApp() {
                         onClick={() => tapSpot(item)}
                     />
                 ))}
-                <div className={`boy${walking ? ' walking' : ''}${flip ? ' flip' : ''}${hop ? ' hop' : ''}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }}>
+                <div
+                    className={`boy${walking ? ' walking' : ''}${flip ? ' flip' : ''}${hop ? ' hop' : ''}`}
+                    style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                    onClick={tapBoy}
+                >
                     <div className="inner">
                         <div className="crown" style={{ display: coins >= 50 ? 'block' : 'none' }}>
                             👑
