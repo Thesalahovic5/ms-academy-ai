@@ -323,9 +323,9 @@ export function PlayApp() {
                 {parts[1] === 'f' ? (
                     <section className="panel show">
                         <h2>✏️ التأسيس</h2>
-                        <p>ابدأ من أولى ابتدائي، وامشي مرحلة مرحلة لحد ما الأساس يقوى.</p>
+                        <p>امشي مرحلة مرحلة من أول المتاح لحد ما الأساس يقوى. المراحل اللي مالهاش كلمات في البرنامج لسه مش ظاهرة هنا.</p>
                         <div className="ms-tree-grades">
-                            {book?.grades.filter((row) => row.g <= 3).sort((a, b) => a.g - b.g).map((row) => (
+                            {book?.grades.slice().sort((a, b) => a.g - b.g).slice(0, 3).map((row) => (
                                 <button key={row.g} type="button" className="ms-tree-grade" onClick={() => go(`/play/s/${row.g}`)}>
                                     <b>{row.ar}</b>
                                     <span>{row.units.length} وحدات</span>
