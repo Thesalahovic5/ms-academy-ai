@@ -302,9 +302,6 @@ export function PlayApp() {
                                 </button>
                             </>
                         )}
-                        <button type="button" className="ghost" onClick={() => go('/play')}>
-                            → رجوع للشجرة
-                        </button>
                     </section>
                 ) : null}
 
@@ -323,9 +320,6 @@ export function PlayApp() {
                         >
                             ابعت اللينك 📤
                         </button>
-                        <button type="button" className="ghost" onClick={() => go('/play')}>
-                            → رجوع للشجرة
-                        </button>
                     </section>
                 ) : null}
 
@@ -341,9 +335,6 @@ export function PlayApp() {
                                 </button>
                             ))}
                         </div>
-                        <button type="button" className="ghost" onClick={() => go('/play')}>
-                            → رجوع للشجرة
-                        </button>
                     </section>
                 ) : null}
 
