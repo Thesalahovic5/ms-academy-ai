@@ -1729,7 +1729,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     pointer-events: none;
 }
 .ms-tree .bubble.show { opacity: 1; }
-.ms-tree .panel:not(.staff), .ms-tree .panel:not(.staff) .ms-card {
+.ms-tree .panel, .ms-tree .panel:not(.staff) .ms-card {
     width: min(96vw, 480px);
     background: #0d1c4d;
     border: 2px solid #f5c542;
