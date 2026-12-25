@@ -1959,7 +1959,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     }
 }
 
-.ms-tree .boy { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ms-tree .boy { pointer-events: none; }
 .ms-tree .boy.hop .inner { animation: msHop 0.5s ease; }
 @keyframes msHop {
     0% { transform: translateY(0) scale(1); }
@@ -1972,7 +1972,7 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
     left: 0;
     right: 0;
     bottom: 0;
-    height: 27%;
+    height: 40%;
     z-index: 3;
     background: transparent;
     border: 0;
