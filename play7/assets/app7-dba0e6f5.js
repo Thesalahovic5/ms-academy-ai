@@ -2,9 +2,22 @@
 (function(){
   var d=document;
   function $(id){return d.getElementById(id);}
-  function coinsGet(){try{return Number(localStorage.getItem('ms-play-coins.v1')||0)||0;}catch(e){return 0;}}
-  function coinsSet(n){try{localStorage.setItem('ms-play-coins.v1',String(n));}catch(e){}}
-  function showCoins(){var el=$('coins');if(el){el.innerHTML=String(coinsGet());}}
+  var coinCache=null;
+  function coinsGet(){
+    if(coinCache!==null){return coinCache;}
+    var n=0;try{n=Number(localStorage.getItem('ms-play-coins.v1')||0)||0;}catch(e){n=0;}
+    coinCache=n;return n;
+  }
+  function coinsSet(n){
+    coinCache=n;
+    try{localStorage.setItem('ms-play-coins.v1',String(n));}catch(e){}
+    showCoins();
+  }
+  function showCoins(){
+    var v=String(coinsGet()),a=$('coins'),b=$('coins-acc');
+    if(a){a.innerHTML=v;}
+    if(b){b.innerHTML=v;}
+  }
   showCoins();
 
   /* الولد: دوسة = بيتلف وبيتكلم. من غير أي حركة مطلوبة عشان الصفحة تفتح. */
@@ -68,7 +81,7 @@
               else if(v===val){all[x].className='opt wrong';}
               all[x].disabled=true;
             }
-            if(val===q.a){score++;coinsSet(coinsGet()+1);showCoins();}
+            if(val===q.a){score++;coinsSet(coinsGet()+1);}
             $('next').innerHTML='<button type="button" class="btn" id="nextbtn">'+(i+1>=qs.length?'شوف النتيجة':'اللي بعده')+'</button>';
             $('nextbtn').onclick=function(){i++;picked=null;render();};
           };
