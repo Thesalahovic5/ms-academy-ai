@@ -163,8 +163,9 @@ export function PlayApp() {
     const [walking, setWalking] = useState(false);
     const [flip, setFlip] = useState(false);
     const [bubble, setBubble] = useState<{ show: boolean; text: string }>({ show: false, text: '' });
-    const [leaving, setLeaving] = useState<null | { fromX: number; fromY: number; x: number; y: number; label: string; flip: boolean }>(null);
+    const [leaving, setLeaving] = useState<null | { fromX: number; fromY: number; x: number; y: number; label: string; flip: boolean; box: { left: number; top: number; width: number; height: number } }>(null);
     const [overlayMoved, setOverlayMoved] = useState(false);
+    const stageRef = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
         if (!leaving) {
             setOverlayMoved(false);
@@ -185,7 +186,16 @@ export function PlayApp() {
         const nextFlip = spotItem.x < spot.x;
         setFlip(nextFlip);
         setWalking(true);
-        setLeaving({ fromX: spot.x, fromY: spot.y, x: spotItem.x, y: spotItem.y, label: spotItem.label, flip: nextFlip });
+        const rect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
+        setLeaving({
+            fromX: spot.x,
+            fromY: spot.y,
+            x: spotItem.x,
+            y: spotItem.y,
+            label: spotItem.label,
+            flip: nextFlip,
+            box: rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : { left: 0, top: 0, width: 0, height: 0 },
+        });
         setSpot({ x: spotItem.x, y: spotItem.y, active: spotItem.key });
         setBubble({ show: true, text: spotItem.label });
         go(spotItem.to);
@@ -205,7 +215,7 @@ export function PlayApp() {
             {!onBranch ? (<>
             <div className="hint">👆 دوس على أي فرع، الولد هيروح له ويفتح لك صفحته. العب من غير تسجيل، والتسجيل بس عشان تحفظ كوينزك.</div>
 
-            <div className="stage">
+            <div className="stage" ref={stageRef}>
                 <img className="bg" src="./program/tree.webp" alt="شجرة مستر محمد صلاح" />
                 <div className="bloom" style={{ opacity: coins > 0 ? 1 : 0 }} />
                 {HOTSPOTS.map((item) => (
@@ -235,7 +245,16 @@ export function PlayApp() {
 
             {leaving ? (
                 <div className="ms-leave" aria-hidden="true">
-                    <div className="stage">
+                    <div
+                        className="stage"
+                        style={{
+                            position: 'absolute',
+                            left: `${leaving.box.left}px`,
+                            top: `${leaving.box.top}px`,
+                            width: `${leaving.box.width}px`,
+                            height: `${leaving.box.height}px`,
+                        }}
+                    >
                         <img className="bg" src="./program/tree.webp" alt="" />
                         <div
                             className={`boy walking${leaving.flip ? ' flip' : ''}`}
