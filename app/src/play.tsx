@@ -209,6 +209,7 @@ export function PlayApp() {
                     <small>مستر محمد صلاح · 01555537241</small>
                 </div>
                 <div className="coins">🪙 {coins} كوين</div>
+                <a className="staff-door" href="../#/staff">ساحة الموظفين</a>
                 <div className="ver">جديد: البرنامج كله في لينك واحد ⭐</div>
             </header>
 
