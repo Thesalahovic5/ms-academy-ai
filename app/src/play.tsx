@@ -77,6 +77,19 @@ export function PlayApp() {
             .catch(() => setBook({ grades: [] }));
     }, []);
 
+    useEffect(() => {
+        if (!leaving) {
+            setOverlayMoved(false);
+            return;
+        }
+        const raf = window.requestAnimationFrame(() => setOverlayMoved(true));
+        const timer = window.setTimeout(() => setLeaving(null), 1500);
+        return () => {
+            window.cancelAnimationFrame(raf);
+            window.clearTimeout(timer);
+        };
+    }, [leaving]);
+
     const go = (path: string) => {
         window.location.hash = path;
         setRoute(path);
@@ -150,30 +163,32 @@ export function PlayApp() {
 
     const totalWords = book ? book.grades.reduce((sum, row) => sum + row.units.reduce((inner, unitRow) => inner + unitRow.w.length, 0), 0) : 0;
 
-    const HOTSPOTS: { key: string; x: number; y: number; label: string; to?: string }[] = [
-        { key: 'stages', x: 19, y: 36, label: 'يلا نختار مرحلتك! 🎓', to: '/play/grades' },
-        { key: 'ranking', x: 82, y: 36, label: 'نشوف الأبطال! 🏆', to: '/play/rank' },
-        { key: 'games', x: 50, y: 54.5, label: 'يلا نلعب ونتعلم! 🎮', to: '/play/games' },
-        { key: 'account', x: 18, y: 59.5, label: 'نشوف كوينزك! 🪙', to: '/play/acc' },
-        { key: 'invite', x: 84, y: 59.5, label: 'هات صحابك! 🎁', to: '/play/invite' },
-        { key: 'foundation', x: 68, y: 75.5, label: 'نقوّي الأساس! ✏️', to: '/play/f' },
+    /* نفس أرقام فروعه بالحرف من ملف برنامجه */
+    const HOTSPOTS: { key: string; x: number; y: number; label: string; to: string }[] = [
+        { key: 'stages', x: 20, y: 49, label: 'يلا نختار مرحلتك! 🎓', to: '/play/grades' },
+        { key: 'ranking', x: 80, y: 49, label: 'نشوف الأبطال! 🏆', to: '/play/rank' },
+        { key: 'games', x: 50, y: 69, label: 'يلا نلعب ونتعلم! 🎮', to: '/play/games' },
+        { key: 'account', x: 20, y: 74, label: 'نشوف كوينزك! 🪙', to: '/play/acc' },
+        { key: 'invite', x: 80, y: 74, label: 'هات صحابك! 🎁', to: '/play/invite' },
+        { key: 'foundation', x: 42, y: 90, label: 'نقوّي الأساس! ✏️', to: '/play/f' },
     ];
     const [spot, setSpot] = useState({ x: 26, y: 89.5, active: '' });
     const [walking, setWalking] = useState(false);
     const [flip, setFlip] = useState(false);
     const [bubble, setBubble] = useState<{ show: boolean; text: string }>({ show: false, text: '' });
+    const [leaving, setLeaving] = useState<null | { fromX: number; fromY: number; x: number; y: number; label: string; flip: boolean }>(null);
+    const [overlayMoved, setOverlayMoved] = useState(false);
     const gradesRef = useRef<HTMLDivElement | null>(null);
 
-    const tapSpot = (spotItem: { key: string; x: number; y: number; label: string; to?: string }) => {
-        setFlip(spotItem.x < spot.x);
+    /* الصفحة بتفتح على طول مع الدوسة، والولد بيمشي في طبقة فوقها — مش بوابة قبلها */
+    const tapSpot = (spotItem: { key: string; x: number; y: number; label: string; to: string }) => {
+        const nextFlip = spotItem.x < spot.x;
+        setFlip(nextFlip);
         setWalking(true);
+        setLeaving({ fromX: spot.x, fromY: spot.y, x: spotItem.x, y: spotItem.y, label: spotItem.label, flip: nextFlip });
         setSpot({ x: spotItem.x, y: spotItem.y, active: spotItem.key });
         setBubble({ show: true, text: spotItem.label });
-        window.setTimeout(() => {
-            setWalking(false);
-            if (spotItem.to) go(spotItem.to);
-            else gradesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 1150);
+        go(spotItem.to);
     };
 
     return (
@@ -211,10 +226,32 @@ export function PlayApp() {
                         <img src="./program/boy.webp" alt="" />
                     </div>
                 </div>
-                <div className={`bubble${bubble.show ? ' show' : ''}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }}>
+                <div className={`bubble${bubble.show ? ' show' : ''}`} style={{ left: `${spot.x}%`, top: `${Math.max(9, spot.y - 27)}%` }}>
                     {bubble.text}
                 </div>
             </div>
+
+            {leaving ? (
+                <div className="ms-leave" aria-hidden="true">
+                    <div className="stage">
+                        <img className="bg" src="./program/tree.webp" alt="" />
+                        <div
+                            className={`boy walking${leaving.flip ? ' flip' : ''}`}
+                            style={{
+                                left: `${overlayMoved ? leaving.x : leaving.fromX}%`,
+                                top: `${overlayMoved ? leaving.y : leaving.fromY}%`,
+                            }}
+                        >
+                            <div className="inner">
+                                <img src="./program/boy.webp" alt="" />
+                            </div>
+                        </div>
+                        <div className="bubble show" style={{ left: `${leaving.x}%`, top: `${Math.max(9, leaving.y - 27)}%` }}>
+                            {leaving.label}
+                        </div>
+                    </div>
+                </div>
+            ) : null}
 
             </>) : null}
 
