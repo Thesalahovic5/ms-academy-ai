@@ -231,6 +231,8 @@ export function PlayApp() {
                 </div>
             </div>
 
+            </>) : null}
+
             {leaving ? (
                 <div className="ms-leave" aria-hidden="true">
                     <div className="stage">
@@ -253,7 +255,7 @@ export function PlayApp() {
                 </div>
             ) : null}
 
-            </>) : null}
+
 
             <div className="ms-tree-body">
                 {onBranch ? (
