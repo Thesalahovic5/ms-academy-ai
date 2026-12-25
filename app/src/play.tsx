@@ -208,7 +208,7 @@ export function PlayApp() {
                                 <h2>{grade.ar}</h2>
                             </div>
                             <div className="ms-play-units">
-                                {grade.units.map((row) => (
+                                {grade.units.filter((row) => row.w.filter((word) => word[0] && word[1]).length >= 4).map((row) => (
                                     <button key={row.n} type="button" className="ms-play-unit" onClick={() => go(`/play/u/${grade.g}/${row.n}`)}>
                                         <b>{row.t}</b>
                                         <span>{row.w.length} كلمة</span>

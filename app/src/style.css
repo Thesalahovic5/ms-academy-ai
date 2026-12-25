@@ -1361,7 +1361,16 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-req-hand { grid-column: 3; grid-row: 1; border: 0; background: none; color: var(--ms-cyan); font-family: inherit; font-size: 10.5px; cursor: pointer; padding: 0; }
 
 /* ——— جانب الطالب: ألعاب المنهج (نفس تصميم البرنامج) ——— */
-.ms-play { min-height: 100vh; background: #060b1c; color: #e8eefc; }
+.ms-play {
+    --ms-cyan: #22d3ee;
+    --ms-ink: #eaf1ff;
+    --ms-ink-2: #a6b6d8;
+    --ms-line: rgba(120, 160, 255, 0.16);
+    --ms-glass: rgba(255, 255, 255, 0.045);
+    min-height: 100vh;
+    background: #060b1c;
+    color: #e8eefc;
+}
 .ms-play-head {
     position: sticky;
     top: 0;
