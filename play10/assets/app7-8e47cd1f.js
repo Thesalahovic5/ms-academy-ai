@@ -173,7 +173,9 @@
       try{
         /* مكان الفرع الحقيقي على الشاشة، مش نسبة مكتوبة في الستايل */
         var sr=stage.getBoundingClientRect(), ar=a.getBoundingClientRect();
-        var feetX=Math.round(ar.left+ar.width/2-sr.left);
+        var cx=ar.left+ar.width/2-sr.left;
+        var side=(cx<=sr.width/2)?1:-1;              /* وقوفه جنب الكارت، مش فوق اسمه */
+        var feetX=Math.round(cx+side*ar.width*0.30);
         var feetY=Math.round(ar.top+ar.height-sr.top+sr.height*0.015);
         if(boy){
           var br=boy.getBoundingClientRect();
