@@ -1633,3 +1633,6 @@ html[dir='ltr'] .ms-wa-toggle.is-on .ms-wa-knob { transform: translateX(21px); }
 .ms-play-hi, .ms-play-word, .ms-play-score { color: var(--ink); }
 .ms-play-body { padding: 16px 14px 30px; }
 .ms-play-head { padding: 10px 14px; }
+.ms-play-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 9px; }
+.ms-play .ms-play-hi { color: var(--ink); }
+.ms-play-hello { gap: 4px; }
