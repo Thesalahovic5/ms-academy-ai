@@ -15,5 +15,8 @@ export default defineConfig({
     build: {
         outDir: 'dist',
         assetsInlineLimit: 0,
+        /* متصفحات الموبايل القديمة (هواوي) لازم تفهم الملف، وإلا الصفحة تقف على شاشة البداية */
+        target: ['es2017', 'chrome61', 'safari11'],
+        cssTarget: 'chrome61',
     },
 });
