@@ -191,10 +191,12 @@
         /* جنب الكارت الأول، وبعدين الناحية التانية، وبعدين تحته */
         var c1=cx+side*(ar.width/2+bw/2+4);
         var c2=cx-side*(ar.width/2+bw/2+4);
+        if(c1+bw/2>sr.width-2){c1=null;}
+        if(c2-bw/2<2){c2=null;}
         var belowY=Math.min(Math.round(sr.height*0.94), Math.round(ar.top+ar.height-sr.top+bh+6));
         var feetX, fy;
-        if(!clashAt(c1,feetY)){feetX=c1; fy=feetY;}
-        else if(!clashAt(c2,feetY)){feetX=c2; fy=feetY;}
+        if(c1!==null&&!clashAt(c1,feetY)){feetX=c1; fy=feetY;}
+        else if(c2!==null&&!clashAt(c2,feetY)){feetX=c2; fy=feetY;}
         else {feetX=cx; fy=belowY;}
         feetX=Math.max(bw/2+4, Math.min(sr.width-bw/2-4, Math.round(feetX)));
         feetY=fy;
@@ -208,9 +210,36 @@
         var b=$('bubble');
         if(b){
           b.className='bubble show';
-          var pct=Math.max(14,Math.min(86,feetX/sr.width*100));
-          b.style.left=pct+'%';
-          b.style.top=(feetY+8)+'px';
+          b.style.transform='none';
+          b.style.left='0px'; b.style.top='0px';
+          var bwid=b.offsetWidth||120, bhgt=b.offsetHeight||26;
+          var boxes=[];
+          var an=stage.querySelectorAll('a.hot');
+          for(var z=0;z<an.length;z++){
+            var rr=an[z].getBoundingClientRect();
+            boxes.push({l:rr.left-sr.left,t:rr.top-sr.top,r:rr.right-sr.left,b:rr.bottom-sr.top});
+          }
+          function free(l,t){
+            if(l<2||t<2||l+bwid>sr.width-2||t+bhgt>sr.height-2){return false;}
+            for(var y2=0;y2<boxes.length;y2++){
+              var o2=boxes[y2];
+              if(l<o2.r+2&&l+bwid>o2.l-2&&t<o2.b+2&&t+bhgt>o2.t-2){return false;}
+            }
+            return true;
+          }
+          var tries=[
+            [feetX-bwid/2, feetY+8],
+            [feetX-bwid-12, feetY-bh*0.6],
+            [feetX+12, feetY-bh*0.6],
+            [feetX-bwid/2, feetY-bh-bhgt-10]
+          ];
+          var placed=null;
+          for(var t2=0;t2<tries.length;t2++){
+            if(free(tries[t2][0],tries[t2][1])){placed=tries[t2];break;}
+          }
+          if(!placed){placed=tries[0];}
+          b.style.left=Math.round(placed[0])+'px';
+          b.style.top=Math.round(placed[1])+'px';
         }
         var delay=parseInt(document.body.getAttribute('data-nav-delay')||'800',10);
         setTimeout(function(){window.location.href=href;},delay);
