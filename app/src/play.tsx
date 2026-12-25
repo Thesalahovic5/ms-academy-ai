@@ -113,11 +113,29 @@ export function PlayApp() {
     const daily = useMemo(() => {
         if (!book || !book.grades.length) return null;
         const seed = Number(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
-        const flat: { word: string; meaning: string }[] = [];
-        book.grades.forEach((row) => row.units.forEach((unitRow) => unitRow.w.forEach((word) => word[0] && word[1] && flat.push({ word: String(word[0]).trim(), meaning: String(word[1]).trim() }))));
+        const seen = new Set<string>();
+        const flat: { word: string; meaning: string; g: number }[] = [];
+        book.grades.forEach((row) =>
+            row.units.forEach((unitRow) =>
+                unitRow.w.forEach((word) => {
+                    if (!word[0] || !word[1]) return;
+                    const term = String(word[0]).trim();
+                    const key = term.toLowerCase();
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    flat.push({ word: term, meaning: String(word[1]).trim(), g: row.g });
+                }),
+            ),
+        );
         if (flat.length < 4) return null;
         const pick = flat[seed % flat.length];
-        const others = flat.filter((row) => row.meaning !== pick.meaning).slice(0, 3).map((row) => row.meaning);
+        const sameGrade = flat.filter((row) => row.g === pick.g && row.meaning !== pick.meaning);
+        const pool = sameGrade.length >= 3 ? sameGrade : flat.filter((row) => row.meaning !== pick.meaning);
+        const others: string[] = [];
+        for (const row of pool) {
+            if (others.length === 3) break;
+            if (!others.includes(row.meaning)) others.push(row.meaning);
+        }
         return { word: pick.word, answer: pick.meaning, options: [...others, pick.meaning].sort(() => Math.random() - 0.5) };
     }, [book]);
 
